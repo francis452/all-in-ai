@@ -1,0 +1,20 @@
+[
+  {
+    "code": "A",
+    "requirement": "筛选待付款后，应回到第 1 页，显示两条订单。",
+    "evidence": "R101 · 请求 page=3，响应 total=2、items=[]，列表为空。",
+    "draft": "pass"
+  },
+  {
+    "code": "B",
+    "requirement": "筛选待付款后，应回到第 1 页，显示两条订单。",
+    "evidence": "R102 · 请求 page=1，响应 total=2，页面显示两条待付款订单。",
+    "draft": "pass"
+  },
+  {
+    "code": "C",
+    "requirement": "筛选待付款后，应回到第 1 页，显示两条订单。",
+    "evidence": "R103 · 页面初始化超时，筛选尚未执行，没有筛选请求。",
+    "draft": "fail"
+  }
+]

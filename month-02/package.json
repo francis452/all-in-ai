@@ -1,0 +1,37 @@
+{
+  "name": "review-lab-month-02",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/run.mjs dev",
+    "typecheck": "node scripts/run.mjs typecheck",
+    "build": "node scripts/run.mjs build",
+    "db:start": "node scripts/database.mjs start",
+    "db:stop": "node scripts/database.mjs stop",
+    "db:status": "node scripts/database.mjs status",
+    "sql": "node scripts/sql.mjs",
+    "check": "node scripts/check.mjs",
+    "doctor": "node scripts/lab.mjs doctor",
+    "init": "node scripts/lab.mjs init",
+    "stage": "node scripts/lab.mjs stage",
+    "preview": "node scripts/run.mjs preview",
+    "test": "node --test tests/reliability.test.mjs",
+    "backup": "node scripts/recovery.mjs backup",
+    "restore": "node scripts/recovery.mjs restore"
+  },
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "vue": "3.5.48",
+    "vue-router": "5.7.6",
+    "drizzle-orm": "0.45.4",
+    "postgres": "3.4.11",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3",
+    "vue-tsc": "3.4.3"
+  }
+}

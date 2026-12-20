@@ -1,0 +1,38 @@
+name: review-lab-month02
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: reliability_lab
+      POSTGRES_USER: m02_owner
+      POSTGRES_PASSWORD: ${M2_OWNER:?run node scripts/lab.mjs env}
+      M2_PG: ${M2_PG:?missing M2_PG}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./sql/02-docker.sql:/docker-entrypoint-initdb.d/02-docker.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U m02_owner -d reliability_lab"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3103:3000"
+    environment:
+      NUXT_LAB_HOST: db
+      NUXT_LAB_PORT: "5432"
+      NUXT_LAB_PASSWORD: ${M2_PG:?missing M2_PG}
+      NUXT_PIN_A: ${M2_A:?missing M2_A}
+      NUXT_PIN_B: ${M2_B:?missing M2_B}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+volumes:
+  pgdata: {}
