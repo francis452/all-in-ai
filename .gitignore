@@ -1,23 +1,10 @@
-# 本机的生成脚本、测试环境与个人计划
+# 本机临时文件与编辑器配置
 /tmp/
 /AI转型行动手册-最终版.md
 /.vscode/
 /.idea/
 .DS_Store
 Thumbs.db
-
-# 第一月仅公开当前教程引用的图片和四个配套版本
-/month-01/*
-!/month-01/fromzero-demo.png
-!/month-01/from-zero/
-
-# 只保留教程使用的下载文件
-/output/*
-!/output/order-review-from-zero.zip
-!/output/pdf/
-/output/pdf/*
-!/output/pdf/第1个月-订单复核台实战.pdf
-!/output/pdf/第2个月-跟练教程.pdf
 
 # 依赖、运行数据及个人学习记录
 node_modules/
@@ -27,8 +14,6 @@ node_modules/
 coverage/
 notes/
 backups/
-.order-review-local/
-.review-lab-month02/
 *.log
 *.dump
 *.bak
@@ -37,9 +22,3 @@ backups/
 .npmrc
 *.pem
 *.key
-admin.txt
-app.txt
-pinA.txt
-pinB.txt
-/month-02/practice/*
-!/month-02/practice/README.md

@@ -1,0 +1,24 @@
+# 教程生成文件、本地练习数据和私人计划
+/tmp/
+/AI转型行动手册-最终版.md
+.order-review-local/
+.review-lab-month02/
+admin.txt
+app.txt
+pinA.txt
+pinB.txt
+
+# 仅发布教程引用的插图、版本源码及空白练习说明
+/month-01/*
+!/month-01/fromzero-demo.png
+!/month-01/from-zero/
+/month-02/practice/*
+!/month-02/practice/README.md
+
+# 配套下载
+/output/*
+!/output/order-review-from-zero.zip
+!/output/pdf/
+/output/pdf/*
+!/output/pdf/第1个月-订单复核台实战.pdf
+!/output/pdf/第2个月-跟练教程.pdf
