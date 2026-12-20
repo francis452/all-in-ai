@@ -1,0 +1,11 @@
+:root { --accent: #126751 }
+nav a { color: var(--accent) }
+button:focus-visible, a:focus-visible { outline: 3px solid #df902f }
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter-active, .page-leave-active,
+  .layout-enter-active, .layout-leave-active { transition: opacity .16s ease }
+  .page-enter-from, .page-leave-to, .layout-enter-from, .layout-leave-to { opacity: 0 }
+}
+nav a, button { min-height: 32px }
+input, img { max-width: 100%; box-sizing: border-box }
+article small { font-family: 'Roboto', system-ui, sans-serif; font-weight: 400 }
