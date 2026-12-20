@@ -1,0 +1,20 @@
+{
+  "name": "nuxt4-book-shelf-demo",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "nuxt dev",
+    "postinstall": "nuxt prepare"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "vue": "3.5.48",
+    "vue-router": "5.7.6"
+  }
+}
