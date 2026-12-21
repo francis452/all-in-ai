@@ -22,3 +22,6 @@ backups/
 .npmrc
 *.pem
 *.key
+
+.env
+.data/
