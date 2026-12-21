@@ -3,6 +3,7 @@
     <nav>
       <NuxtLink to="/">书架</NuxtLink>
       <NuxtLink to="/about">关于</NuxtLink>
+      <NuxtLink to="/reader">阅读中心</NuxtLink>
     </nav>
     <slot />
   </main>
