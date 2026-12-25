@@ -1,20 +1,23 @@
-import { shelf, allocateId } from "../../utils/books";
+import { bookFields, loadLibrary, saveLibrary } from "../../utils/books"
 
-export default defineEventHandler(async (event) => {
-  const body = await readBody(event)
-  const title = typeof body?.title === 'string' ? body.title.trim() : ''
-  console.log('title----', title)
-  const author = typeof body?.author === 'string' ? body.author.trim() : ''
-  console.log('author----', author)
-  if (!title || !author || title.length > 60 || author.length > 40) {
+export default defineEventHandler(async event => {
+  const fields = bookFields(await readBody(event))
+  const data = await loadLibrary()
+  console.log('data.books.length----', data.books.length)
+  console.log('useRuntimeConfig(event).maxBooks)----', useRuntimeConfig(event).maxBooks)
+  if (data.books.length >= Number(useRuntimeConfig(event).maxBooks)) {
     throw createError({
-      statusCode: 400,
-      statusMessage: 'Invalid book'
+      statusCode: 409,
+      statusMessage: 'Shelf full'
     })
   }
 
-  const book = { id: allocateId(), title, author }
-  shelf.push(book)
+  const book = {
+    id: data.nextId++,
+    ...fields
+  }
+  data.books.push(book)
+  await saveLibrary(data)
   setResponseStatus(event, 201)
   return book
 })

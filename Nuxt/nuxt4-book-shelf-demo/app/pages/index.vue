@@ -79,6 +79,11 @@ async function addBook() {
     await refresh()
     message.value = error.value ? '已保存，请重试加载列表。' : '已添加到书架。'
   } catch (err) {
+    if (err.statusCode === 409) {
+      message.value = '书架已满，请先删除一本书。'
+      return
+    }
+
     message.value = err.statusCode === 400
       ? '请填写有效的书名和作者。'
       : '提交失败，请检查开发服务。'
