@@ -9,9 +9,7 @@
     <p v-else-if="!data.length">没有匹配的书</p>
     <ul v-else>
       <li v-for="b in data" :key="b.id">
-        <NuxtLink :to="'/books/' + b.id"
-          >{{ b.title }} · {{ b.author }}</NuxtLink
-        >
+        <NuxtLink :to="'/books/' + b.id">{{ b.title }} · {{ b.author }}</NuxtLink>
       </li>
     </ul>
   </section>
@@ -28,6 +26,8 @@ const input = ref(query.value.q);
 watch(
   () => route.query.q,
   (q) => {
+    console.log('route.query.q----', route.query.q)
+    console.log('q----', q)
     input.value = q;
   },
 );
@@ -39,6 +39,7 @@ const { data, status, error } = await useFetch("/api/books", {
 });
 
 function search() {
+  console.log('search function run ...')
   return navigateTo({
     path: "/render/search",
     query: { q: input.value.trim() },

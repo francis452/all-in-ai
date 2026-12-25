@@ -1,0 +1,10 @@
+:root {
+  --accent: #126751;
+}
+nav a {
+  color: var(--accent)
+}
+button:focus-visible,
+a.focus-visible {
+  outline: 3px solid #df902f;
+}

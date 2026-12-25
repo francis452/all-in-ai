@@ -1,5 +1,6 @@
 <template>
-  <main>
+  <main :style="{'--accent': ui.shelf.accent }">
+    <strong>{{ config.public.siteName }}</strong>
     <nav>
       <NuxtLink to="/">书架</NuxtLink>
       <NuxtLink to="/about">关于</NuxtLink>
@@ -8,6 +9,10 @@
     <slot />
   </main>
 </template>
+<script setup>
+const config = useRuntimeConfig()
+const ui = useAppConfig()
+</script>
 <style>
 body {
   margin: 0;

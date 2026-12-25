@@ -8,4 +8,14 @@ export default defineNuxtConfig({
       titleTemplate: "%s · 我的书架",
     },
   },
+  css: ['~/assets/css/theme.css'],
+  runtimeConfig: {
+    public: {
+      siteName: "我的书架",
+    },
+  },
+  modules: ['@nuxt/image'],
+  // routeRules: {
+  //   '/about': { ssr: false }
+  // }
 });
