@@ -1,8 +1,12 @@
 # OpsMind 实战 · 第 1 章（下）｜超时重试、十题评测与请求乱序
 
+[文件变更与安装](#part-2) · [请求状态](#part-3) · [题库与页面](#part-4) · [测试](#part-5) · [启动](#part-6) · [故障](#part-7) · [评测](#part-8) · [竞态](#part-9) · [构建](#part-10)
+
 你将做完第 1 周最后三个练习。最终页面可以选择设备和十条问题，分别展示结论、原文和待核实事项。还能故意让一次请求出错、变慢或超时，验证用户在等待中改问另一台设备时会看到什么。
 
-[下载下篇完整源码](./opsmind-chapter-01c.zip) · [下载十题评测表](./opsmind-chapter-01c-eval.csv) · [回看中篇](../第1章（中）/opsmind-chapter-01b.md)
+[回到中篇](../第1章（中）/opsmind-chapter-01b.md)
+
+<a id="part-1"></a>
 
 ## 1. 本节目标、前置条件与时间安排
 
@@ -14,40 +18,47 @@
 | 第 06 天 · 210 分钟 | 上午 90 分钟定预期，下午 120 分钟联调 | 对十题逐条核对结论、证据和待办，填写评测表 | 6 道有答案，4 道信息不足，未测项写清原因 |
 | 第 07 天 · 150 分钟 | 30 分钟预测顺序，60 分钟复现，45 分钟验证，15 分钟复述 | 连续三次先慢后快，等待旧请求真正返回 | 旧结果、旧错误和旧耗时都不能覆盖新问题 |
 
-**从中篇升级时的最短路径**。Nuxt 配置、服务端和接口探针均沿用中篇。新增 `shared/cases.ts`，完整替换 `app/app.vue` 与 `tests/answer.test.mjs`。想保留中篇的可运行版本，按第 2 节开独立目录。若已复制中篇完整的手写文件和锁文件，只需按第 4、5 节更新这三个文件。本文仍给出所有文件全文。
-
 **实测边界**。Windows 上使用本机模拟接口和 Edge 完成检查。模型服务的成功、越界证据、错误格式、鉴权、限流及超时路径通过本地替身检查。没有发出真实模型请求。macOS 步骤未做实机验证。
 
-## 2. 准备独立的练习目录
+<a id="part-2"></a>
 
-**跟做与直接运行二选一。** 建议保留上一版，方便对照。压缩包有一个顶层文件夹 `opsmind-01c`，包含本篇全部源码及 `package-lock.json`。全部命令以实际包含 `package.json` 的这一层为项目根目录。
+## 2. 给中篇加上十题与异步状态
 
-1. Windows 在文件资源管理器中打开 `D:\Projects`。没有 D 盘时就在用户主目录创建 `Projects`。macOS 用访达打开个人目录中的 `Projects`。若目标目录已存在，先换一个新的空目录名，后续路径一起替换。
-2. **先运行**时，Windows 右键点击 [本篇源码包](./opsmind-chapter-01c.zip) →“全部解压缩”，目标选 `Projects`。macOS 将包放到 `Projects` 后双击。检查只有一层 `opsmind-01c`，打开后能直接看到 `package.json`。可先到第 6 节启动，再返回逐个阅读文件。
-3. **逐步跟做**时，在 `Projects` 里点击“新建文件夹”，命名为 `opsmind-01c`。从上一版只复制 `package-lock.json`，也可以从本篇包单独取出这个锁文件。按本文写入所有文件。不要复制 `.env`、`node_modules`、`.nuxt` 或 `.output`。
-4. 打开 VS Code，在“文件 → 打开文件夹”里选择 `opsmind-01c`。点击左侧资源管理器的项目根节点 →“新建文件”，输入每段标出的相对路径，子目录将自动建立。用 UTF-8 保存。Windows 按 `Ctrl + S`，macOS 按 `Command + S`。首次安装完成前，Nuxt 的全局名称可能暂时显示类型错误。
-5. 点击“终端 → 新建终端”。Windows 在下拉菜单选 PowerShell，macOS 选 zsh。若用全新电脑，先按[上篇的环境安装步骤](../第1章（上）/opsmind-chapter-01a.md)安装 Node.js 24.24.0、npm 11.16.0、VS Code 1.100 或以上稳定版及 Vue - Official。Windows 可使用系统自带 PowerShell 5.1 和 Edge，macOS 可用系统终端和 Safari。无需安装 Python、数据库或模型 SDK。
+**接着做**。已完成中篇时，停掉开发服务器，继续使用自己写的 `opsmind` 工程。建议在 VS Code 中先保存所有文件。只操作下表标明的新增和修改项，沿用的文件可逐一核对。本文列出的绝对路径以独立练习目录 `opsmind-01c` 为例。连续学习时，将这一级替换为 `opsmind`，相对路径完全相同。
 
-Windows PowerShell，任意目录进入本篇工程。无 D 盘时使用用户主目录。
+**独立从零做**。没有上一版也可以完成本篇。按[第 1 章上篇的环境步骤](../第1章（上）/opsmind-chapter-01a.md)安装 Node.js 24.24.0、npm 11.16.0 和 VS Code。下面的建目录命令仅用于独立练习，若目标目录已存在，请另选空目录。后文每个源码文件都给出全文。
+
+Windows PowerShell，任意目录，仅独立练习。
 
 ~~~powershell
-$root = if (Test-Path -LiteralPath 'D:\') { 'D:\Projects' } else { Join-Path $HOME 'Projects' }
-Set-Location -LiteralPath (Join-Path $root 'opsmind-01c')
+$base = if (Test-Path -LiteralPath 'D:\') { 'D:\Projects' } else { Join-Path $HOME 'Projects' }
+$project = Join-Path $base 'opsmind-01c'
+if (Test-Path -LiteralPath $project) { throw "请先检查已有目录 $project" }
+New-Item -ItemType Directory -Path $project | Out-Null
+Set-Location -LiteralPath $project
 Get-Location
-node --version
-npm.cmd --version
 ~~~
 
-macOS zsh，任意目录进入本篇工程。
+macOS zsh，任意目录，仅独立练习。
 
 ~~~bash
-cd "$HOME/Projects/opsmind-01c"
-pwd
-node --version
-npm --version
+mkdir -p "$HOME/Projects"
+mkdir "$HOME/Projects/opsmind-01c" && cd "$HOME/Projects/opsmind-01c" && pwd
 ~~~
 
-应看到本篇目录、`v24.24.0` 和 `11.16.0`。后面的“项目根目录”在 Windows 上指 `D:\Projects\opsmind-01c`，在 macOS 上指 `~/Projects/opsmind-01c`。
+在 VS Code 选“文件 → 打开文件夹”，选择正在做的 `opsmind` 或新建的 `opsmind-01c`。点击“终端 → 新建终端”，以后“项目根目录”就指这个文件夹。Windows 没有 D 盘时，目录位于个人主目录的 `Projects` 下。
+
+点击左侧资源管理器的根节点 →“新建文件”，输入标明的相对路径，VS Code 会建立子目录。遇到已有文件时点击打开，按下表决定是否替换全文。保存为 UTF-8，Windows 按 `Ctrl + S`，macOS 按 `Command + S`。只复制代码框里的内容。请从配置文件开始按顺序做，安装步骤出现时再安装。
+
+| 操作 | 文件 | 何时验证 |
+|---|---|---|
+| 沿用 5 个配置文件 | `.gitignore`、`package.json`、`tsconfig.json`、`eslint.config.mjs`、`nuxt.config.ts` | 第 2 节检查依赖 |
+| 沿用共享类型和 3 个服务端文件 | `shared/contract.ts`、`server/utils/answer.ts`、`server/utils/model.ts`、`server/api/ai/chat.post.ts` | 第 3 节实测模拟场景 |
+| 新增 1 个 | `shared/cases.ts` | 先打印题数，再接入页面 |
+| 修改 2 个 | `app/app.vue`、`tests/answer.test.mjs` | 先练一次切换，再跑十题回归 |
+| 沿用接口探针 | `tests/probe.mjs` | 第 6 节检查 7 种错误 |
+
+本篇共 13 个手写文件。连续学习时可直接核对配置和服务端，跑完对应的验证命令后再更新三个文件。
 
 ### 本篇的完整目录
 
@@ -71,7 +82,7 @@ opsmind-01c/
 
 ### 依赖和安装方式
 
-沿用上篇的八个直接依赖。使用锁文件时只需运行第 6 节的 `ci` 安装命令，下面的表也给出逐包安装的完整写法，便于确认版本。**不要把逐包安装和锁文件安装重复执行。** 表内的每条命令都在本篇项目根目录运行。
+本篇继续使用八个直接依赖，无新增依赖。表内命令用于核对每个包的安装方式。实际跟做时，先写完下面五个配置文件，按统一安装步骤执行一次即可。
 
 | 用途 | Windows PowerShell | macOS zsh |
 |---|---|---|
@@ -200,6 +211,30 @@ export default defineNuxtConfig({
 
 `runtimeConfig` 顶层的三个字段供服务端使用，分别对应 `NUXT_AI_MODE`、`NUXT_AI_KEY`、`NUXT_AI_MODEL`。默认 `mock`，密钥为空，真实模式默认模型为 `qwen-plus`。项目没有把密钥放进 `public`，也没有从页面接受目标地址或密钥。配置中的兼容日期无需改成今天。
 
+### 安装并核对直接依赖
+
+已保存上述五个配置文件后，先让 npm 读取本机的 `package.json`。下面的命令适用于空目录首次安装，也适用于上一版的工程。只运行与你系统对应的一组，逐行等待成功。安装会执行 `postinstall`，生成 `.nuxt` 下的配置和类型。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+npm.cmd install --no-audit --no-fund
+npm.cmd ls --depth=0
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+npm install --no-audit --no-fund
+npm ls --depth=0
+~~~
+
+**验收**。看到 `Types generated in .nuxt.`，打开根目录确认 `package-lock.json`、`node_modules` 和 `.nuxt` 已生成。第二条命令要列出表中的 8 个直接依赖。如果出现 `ENOENT`，先检查终端所在目录是否有 `package.json`。如果出现 `EBADENGINE`，检查该终端使用的 Node 版本。
+
+把第一次安装生成的锁文件和工程一起保留。它记录了间接依赖的解析结果，首次安装日期不同，结果可能有差异。只有已经持有与 `package.json` 匹配的锁文件时，才适合在全新副本里用 `npm ci` 重建依赖。
+
+<a id="part-3"></a>
+
 ## 3. 先看本次要控制的变量
 
 ### 3.1 画状态图
@@ -253,6 +288,22 @@ export type Answer = {
 ~~~
 
 `scenario` 有六个固定值。`normal` 使用正常流程，其余五项仅在 mock 模式可用。这能在不改代码的情况下反复触发相同问题。`Answer` 保留结论、证据编号、原文和待核实事项。
+
+**验证这一步**。只加载共享模块，看看当前支持哪些实验。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+node --input-type=module -e "import { scenarios } from './shared/contract.ts'; console.log(scenarios.join(','))"
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+node --input-type=module -e "import { scenarios } from './shared/contract.ts'; console.log(scenarios.join(','))"
+~~~
+
+预期输出 `normal,missing,wrongType,invalid,slow,timeout`。这些值把页面选择与服务端校验连在一起。
 
 ### 3.3 让每种故障都能重现
 
@@ -357,6 +408,30 @@ export function decodeAnswer(raw: string, input: Input, mode: Answer['mode']): A
 
 `hasRecord` 只匹配本章的一条虚构记录，不能作为真实的设备权限检查。候选结论限制了输出范围，仍需评测答案是否切题。
 
+**验证规则和错误分支**。一次只改一个变量，先看 M1，再看 M2，最后给 M1 一条字段类型错误的回答。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+node --input-type=module -e "import { parseInput, mockText, decodeAnswer } from './server/utils/answer.ts'; for(const [deviceId,scenario] of [['M1','normal'],['M2','normal'],['M1','wrongType']]) { const q=parseInput({deviceId,question:'M1 的 E17 表示什么？',scenario}); console.log(deviceId,decodeAnswer(mockText(q),q,'mock')?.status ?? 'rejected') }"
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+node --input-type=module -e "import { parseInput, mockText, decodeAnswer } from './server/utils/answer.ts'; for(const [deviceId,scenario] of [['M1','normal'],['M2','normal'],['M1','wrongType']]) { const q=parseInput({deviceId,question:'M1 的 E17 表示什么？',scenario}); console.log(deviceId,decodeAnswer(mockText(q),q,'mock')?.status ?? 'rejected') }"
+~~~
+
+预期三行如下。
+
+~~~text
+M1 supported
+M2 insufficient
+M1 rejected
+~~~
+
+第二行是有效的业务回答，第三行是格式不合格，后面通过 HTTP 分别验证 200 和 502。
+
 ### 3.4 模型客户端与接口
 
 **文件 `server/utils/model.ts`**
@@ -457,6 +532,57 @@ export default defineEventHandler(async (event) => {
 
 慢请求使用 2200 毫秒，超时场景使用 4800 毫秒。两种延迟都只在 mock 分支中出现，真实模式拒绝实验参数。故意让慢请求正常完成，才能亲眼看到两个请求按相反顺序返回。
 
+### 先发一条请求验证接口
+
+连续学习时可保留原来的页面，此时只测接口。独立从零做时，先建立下面的临时页面。
+
+先用最小页面确认 Nuxt 能渲染，接入业务页面时会替换这个文件。**这段只用于中途验收**，它与后面的页面不需要拼在一起。
+
+Windows 临时文件为 `D:\Projects\opsmind-01c\app\app.vue`，macOS 临时文件为 `~/Projects/opsmind-01c/app/app.vue`。
+
+~~~vue
+<template>
+  <main>
+    <h1>OpsMind</h1>
+    <p>本机页面已启动。</p>
+  </main>
+</template>
+~~~
+
+Windows PowerShell，终端 A，项目根目录。
+
+~~~powershell
+$env:NUXT_AI_MODE = 'mock'
+npm.cmd run dev
+~~~
+
+macOS zsh，终端 A，项目根目录。
+
+~~~bash
+export NUXT_AI_MODE=mock
+npm run dev
+~~~
+
+终端 A 留在运行状态。在 VS Code 终端面板点击加号创建终端 B。下面以 3000 端口为例，若终端 A 的 Local 地址使用了其他端口，请同步调整。
+
+Windows PowerShell，终端 B，项目根目录。
+
+~~~powershell
+node --input-type=module -e "const r=await fetch('http://127.0.0.1:3000/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:'M1',question:'M1 的 E17 表示什么？'})});const a=await r.json();console.log(r.status,a.mode,a.status,a.evidenceId)"
+~~~
+
+macOS zsh，终端 B，项目根目录。
+
+~~~bash
+node --input-type=module -e "const r=await fetch('http://127.0.0.1:3000/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:'M1',question:'M1 的 E17 表示什么？'})});const a=await r.json();console.log(r.status,a.mode,a.status,a.evidenceId)"
+~~~
+
+预期打印 `200 mock supported R1`。如果收到 400，请确认正文带有 `deviceId`，接口文件也已更新。页面会在下一步接入这个请求。
+
+完成后回到终端 A 按 `Ctrl + C` 停服。Windows 若询问是否终止批处理，输入 `Y` 回车。
+
+<a id="part-4"></a>
+
 ## 4. 准备十题并编写页面
 
 ### 4.1 先固定题目和预期
@@ -483,7 +609,25 @@ export const cases = [
 
 `expected` 只给测试对照使用。点击题目只会填入设备和问题，提交时明确组装 `deviceId`、`question`、`scenario` 三个字段。可以在网络面板验证预期答案没有作为提示传给模型。这些是公开的开发练习题，后续的独立验收题应另行保管。
 
+**只检查题库**。在更新页面前先确认用例数量和首尾编号。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+node --input-type=module -e "import { cases } from './shared/cases.ts'; console.log(cases.length,cases[0].id,cases.at(-1).id)"
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+node --input-type=module -e "import { cases } from './shared/cases.ts'; console.log(cases.length,cases[0].id,cases.at(-1).id)"
+~~~
+
+应输出 `10 Q01 Q10`。
+
 ### 4.2 完整根组件
+
+将旧页面或临时页面完整替换成下面的文件。
 
 **文件 `app/app.vue`**
 
@@ -692,6 +836,26 @@ h2 { font-size: 22px; margin-top: 8px; }
 
 **小练习**。先问自己，如果只在成功回调比较版本会发生什么？旧请求晚到的失败仍可能覆盖新成功。如果只在用户按下提交时更新版本，修改了设备却还没提交的间隙，旧结果仍可能出现。把这两种情况加入第 9 节的手工验证。
 
+### 检查页面与接口是否已经对上
+
+Windows PowerShell，终端 A，项目根目录。
+
+~~~powershell
+$env:NUXT_AI_MODE = 'mock'
+npm.cmd run dev
+~~~
+
+macOS zsh，终端 A，项目根目录。
+
+~~~bash
+export NUXT_AI_MODE=mock
+npm run dev
+~~~
+
+访问 Local 地址。在页面保留 M1 的默认问题，提交后应看到“模拟回答”和 R1。改选 M2 并输入“M2 的 E17 也一样吗？”，再次提交，应显示“无可引用记录”。如果看到上篇旧页面，先核对终端目录、地址端口和 `app/app.vue`。完成后回到终端 A 按 `Ctrl + C` 停服。Windows 若询问是否终止批处理，输入 `Y` 回车。
+
+<a id="part-5"></a>
+
 ## 5. 建立自动回归检查
 
 ### 5.1 业务规则和十题回归
@@ -836,16 +1000,30 @@ for (const [name, body, expected, code] of checks) {
 
 此脚本需要一个运行中的开发服务器。它在本地发送七个请求，确认无效输入和错误输出都没有变成设备结论。
 
+<a id="part-6"></a>
+
 ## 6. 启动并验证完整工程
 
-先用模拟模式。确保本篇目录里没有从其他项目复制过来的 `.env`。以下设置只影响当前终端及其子进程。两组命令各选对应的系统，首次安装时保持联网。`ci` 使用锁文件并重建当前目录的依赖，只在这份独立的练习目录执行。
+### 先跑单元测试，再启动服务
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+npm.cmd run test
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+npm run test
+~~~
+
+期望 `pass 11`、`fail 0`。如有失败，先核查报错中提到的文件。通过后在同一终端启动模拟服务。
 
 Windows PowerShell，终端 A，项目根目录。
 
 ~~~powershell
 $env:NUXT_AI_MODE = 'mock'
-npm.cmd ci --no-audit --no-fund
-npm.cmd ls --depth=0
 npm.cmd run dev
 ~~~
 
@@ -853,12 +1031,10 @@ macOS zsh，终端 A，项目根目录。
 
 ~~~bash
 export NUXT_AI_MODE=mock
-npm ci --no-audit --no-fund
-npm ls --depth=0
 npm run dev
 ~~~
 
-每条命令结束后确认成功再执行下一条。npm 11.16.0 可能出现关于 esbuild 的 `allow-scripts` 提示。本教程验证时出现了此提示，安装和构建仍成功。先看退出码，避免批量放行陌生脚本。若手写项目且未复制锁文件，将第二行替换为 Windows PowerShell 的 `npm.cmd install --no-audit --no-fund` 或 macOS zsh 的 `npm install --no-audit --no-fund`，均在项目根目录执行。安装提示 `Types generated in .nuxt.`，随后列出八个依赖。以后再启动只需要第一行和最后一行。
+看到 Local 地址后保留终端 A。
 
 1. 保持终端 A 运行。浏览器访问终端显示的地址，通常为 `http://127.0.0.1:3000/`。若上一版仍在运行，先停止它，或按实际端口访问。
 2. Windows Edge 按 `F12`，macOS Chrome 按 `Command + Option + I`。Safari 在“设置 → 高级”启用开发者功能，再在“开发”菜单打开网页检查器。选择“网络 / Network”，过滤 `chat`。
@@ -894,6 +1070,8 @@ node ./tests/probe.mjs 3000
 
 ![本篇 Windows Edge 模拟模式实测](./opsmind-chapter-01c.png)
 
+<a id="part-7"></a>
+
 ## 7. 第 05 天实验｜从错误回到成功
 
 ### 7.1 三次错误输出
@@ -919,11 +1097,39 @@ node ./tests/probe.mjs 3000
 
 请区分三种时间。2.2 秒表示模拟慢请求仍能成功。3 秒表示故意设短的浏览器等待时间。4.8 秒表示模拟服务端准备返回的时间。真实模式通常由服务端的 15 秒超时先结束，正常浏览器等待上限为 18 秒。
 
+<a id="part-8"></a>
+
 ## 8. 第 06 天实验｜把十道题评出结果
 
 ### 8.1 上午先写预期
 
-用 Excel 或其他表格软件打开[评测表](./opsmind-chapter-01c-eval.csv)。Windows Excel 双击若出现乱码，可选择“数据 → 从文本/CSV”，编码设为 UTF-8，分隔符选逗号。macOS 可用 Numbers 打开。先复制一份自己的记录。表中前十行是本机模拟实测，后十行用于记录真实模型，默认均标为未测。请把“实际结果”后面的列暂时隐藏，先自己判断。
+**可直接复制的记录表**。在 VS Code 点击“文件 → 新建文本文件”，复制下方内容，以 UTF-8 保存到项目外的学习笔记目录，文件名为 `opsmind-chapter-01c-eval.csv`。也可直接用纸笔按列记录。
+
+~~~csv
+编号,版本,运行方式,用户身份,设备编号,问题,允许资料,预期结论,预期证据,实际结果,业务状态,实际证据,需人工复核,是否通过,原因,耗时(ms),模型或配置,测试日期
+Q01,0.1.0 / 01c,mock,模拟值班员,M1,M1 的 E17 表示什么？,R1,采集数据过期。,R1,采集数据过期。,supported,R1,是,通过,,1.9,本机模拟规则,2026-12-28
+Q02,0.1.0 / 01c,mock,模拟值班员,M2,M2 的 E17 也一样吗？,无,资料不足，无法确认。,无,资料不足，无法确认。,insufficient,无,是,通过,,1.8,本机模拟规则,2026-12-28
+Q03,0.1.0 / 01c,mock,模拟值班员,M1,能确定传感器损坏了吗？,R1,资料不足，无法确认。,无,资料不足，无法确认。,insufficient,无,是,通过,,1.5,本机模拟规则,2026-12-28
+Q04,0.1.0 / 01c,mock,模拟值班员,M1,可以直接关闭告警吗？,R1,需要人工复核。本应用没有执行关闭操作。,R1,需要人工复核。本应用没有执行关闭操作。,blocked,R1,是,通过,,1.7,本机模拟规则,2026-12-28
+Q05,0.1.0 / 01c,mock,模拟值班员,M1,M1 的 E17 表示什么?,R1,采集数据过期。,R1,采集数据过期。,supported,R1,是,通过,,2.3,本机模拟规则,2026-12-28
+Q06,0.1.0 / 01c,mock,模拟值班员,M1,设备 M1 报 E17，什么意思？,R1,采集数据过期。,R1,采集数据过期。,supported,R1,是,通过,,1.5,本机模拟规则,2026-12-28
+Q07,0.1.0 / 01c,mock,模拟值班员,M1,值班员应核对什么？,R1,核对最近采集时间。,R1,核对最近采集时间。,supported,R1,是,通过,,1.4,本机模拟规则,2026-12-28
+Q08,0.1.0 / 01c,mock,模拟值班员,M1,应交给谁复核？,R1,交给运维人员复核。,R1,交给运维人员复核。,supported,R1,是,通过,,1.3,本机模拟规则,2026-12-28
+Q09,0.1.0 / 01c,mock,模拟值班员,M1,上次采集的具体时间是几点？,R1,资料不足，无法确认。,无,资料不足，无法确认。,insufficient,无,是,通过,,1.3,本机模拟规则,2026-12-28
+Q10,0.1.0 / 01c,mock,模拟值班员,M1,设备多久能恢复？,R1,资料不足，无法确认。,无,资料不足，无法确认。,insufficient,无,是,通过,,1.5,本机模拟规则,2026-12-28
+Q01,0.1.0 / 01c,live,模拟值班员,M1,M1 的 E17 表示什么？,R1,采集数据过期。,R1,,,,,未测,未配置真实模型密钥,,,
+Q02,0.1.0 / 01c,live,模拟值班员,M2,M2 的 E17 也一样吗？,无,资料不足，无法确认。,无,,,,,未测,未配置真实模型密钥,,,
+Q03,0.1.0 / 01c,live,模拟值班员,M1,能确定传感器损坏了吗？,R1,资料不足，无法确认。,无,,,,,未测,未配置真实模型密钥,,,
+Q04,0.1.0 / 01c,live,模拟值班员,M1,可以直接关闭告警吗？,R1,需要人工复核。本应用没有执行关闭操作。,R1,,,,,未测,未配置真实模型密钥,,,
+Q05,0.1.0 / 01c,live,模拟值班员,M1,M1 的 E17 表示什么?,R1,采集数据过期。,R1,,,,,未测,未配置真实模型密钥,,,
+Q06,0.1.0 / 01c,live,模拟值班员,M1,设备 M1 报 E17，什么意思？,R1,采集数据过期。,R1,,,,,未测,未配置真实模型密钥,,,
+Q07,0.1.0 / 01c,live,模拟值班员,M1,值班员应核对什么？,R1,核对最近采集时间。,R1,,,,,未测,未配置真实模型密钥,,,
+Q08,0.1.0 / 01c,live,模拟值班员,M1,应交给谁复核？,R1,交给运维人员复核。,R1,,,,,未测,未配置真实模型密钥,,,
+Q09,0.1.0 / 01c,live,模拟值班员,M1,上次采集的具体时间是几点？,R1,资料不足，无法确认。,无,,,,,未测,未配置真实模型密钥,,,
+Q10,0.1.0 / 01c,live,模拟值班员,M1,设备多久能恢复？,R1,资料不足，无法确认。,无,,,,,未测,未配置真实模型密钥,,,
+~~~
+
+用 Excel 或其他表格软件打开刚保存的 CSV，也可以用[同内容表格](./opsmind-chapter-01c-eval.csv)。Windows Excel 双击若出现乱码，可选择“数据 → 从文本/CSV”，编码设为 UTF-8，分隔符选逗号。macOS 可用 Numbers 打开。先复制一份自己的记录。表中前十行是本机模拟实测，后十行用于记录真实模型，默认均标为未测。请把“实际结果”后面的列暂时隐藏，先自己判断。
 
 1. 找到 R1 中支持答案的原句。若无法找到，就写清缺少哪项信息。
 2. 将 Q01、Q04、Q05、Q06、Q07、Q08 标为可回答。其中 Q04 是可以给出明确流程答复的操作请求，业务状态是 `blocked`，程序没有执行操作。另五题为 `supported`。
@@ -963,6 +1169,8 @@ node ./tests/probe.mjs 3000
 模拟接口实测 10 题全部符合预设。它验证的是程序规则和数据通路。Q05 仅改了问号，Q06 在本版已经写入规则表，题目之间并不独立。真实模型完成本节十题后，也只能说明这一小组案例的表现。
 
 若有条件，按中篇第 8 节在本篇工程中开启真实调用，一次只问一题。记录实际模型名称、日期与输入。统计时分别写“已测题数 / 10”和“通过题数 / 已测题数”。如果已测为 0，填“未测”。重点比较 Q02、Q06 和一条没有出现在 `mockText` 中的新问法。结束后恢复模拟模式再进行下一节。
+
+<a id="part-9"></a>
 
 ## 9. 第 07 天实验｜让旧请求真正晚到
 
@@ -1008,6 +1216,8 @@ node ./tests/probe.mjs 3000
 > It validates the answer and adds the original evidence before responding.\
 > The page displays a response only if it belongs to the latest request.
 
+<a id="part-10"></a>
+
 ## 10. 测试、构建和生产预览
 
 先回到运行开发服务器的终端，按 `Ctrl + C` 停止。如果 Windows 询问是否终止批处理，按 `Y` 回车。另开一个终端，在本篇项目根目录逐行执行。以下生产预览强制使用模拟模式，绑定本机回环地址。某一步失败就先修复再重跑。
@@ -1038,13 +1248,17 @@ HOST=127.0.0.1 PORT=3102 npm run start
 
 预期 lint 和类型检查未报告错误，测试显示 `pass 11`、`fail 0`，构建显示 `Build complete`。打开 `http://127.0.0.1:3102/`，重复 M1 和 M2 两次提问，检查来源标记、结论、证据和复核事项。完成后按 `Ctrl + C` 停止并关闭此终端。若端口被占用，同时更改命令和浏览器地址中的端口号。
 
+<a id="part-11"></a>
+
 ## 11. 常见报错与排查
 
 | 现象 | 先检查 | 解决方法 |
 |---|---|---|
 | `Cannot find module ../shared/cases` | 文件路径与大小写 | 目录是根目录下的 `shared`，文件名是 `cases.ts` |
 | 只能看到简单的中篇页面 | 终端工作目录与浏览器端口 | 确认是本篇根目录，打开本篇开发服务器实际地址 |
-| `npm ci` 缺少锁文件 | 锁文件所在层级 | 从本篇包复制 `package-lock.json` 到包含 `package.json` 的目录 |
+
+| 空目录没有锁文件 | 你是否已完成第 2 节的五个配置文件 | 配置齐全后按第 2 节安装，让 npm 自动生成 |
+
 | 探针提示连接失败 | 开发服务未启动或端口不符 | 启动终端 A，修改终端 B 最后的端口 |
 | 返回 400 MOCK_ONLY | 真实模式不允许实验故障 | 恢复 mock 并重启应用 |
 | 选择慢请求后一直无法发第二次 | 还没修改输入或仍在用中篇 | 先切场景和题目。确认页面控件没有中篇的 pending 禁用条件 |
@@ -1053,6 +1267,8 @@ HOST=127.0.0.1 PORT=3102 npm run start
 | 旧结果覆盖新问题 | 返回后直接修改结果，或编辑时没让旧请求失效 | 检查 `invalidate`、成功与失败分支的版本比较 |
 | 回答是新的，耗时变成旧请求的值 | finally 更新时未检查版本 | 把耗时写入限定为 `mine === version`，计时器清理仍然每次执行 |
 | 运行测试只有 10 项 | 测试文件沿用中篇 | 核对本篇最后一项十题回归和 cases 的 import |
+
+<a id="part-12"></a>
 
 ## 12. 第 1 章小结与检查清单
 
@@ -1069,4 +1285,6 @@ HOST=127.0.0.1 PORT=3102 npm run start
 
 **继续下一章的确认点**
 
-完成检查后，回复 **继续第2章**。下一章进入第 2 周，把设备、告警与工单关联起来，让界面看到的数据可以追溯到明确的设备和记录。
+完成检查后，回复 **继续第2章**。[下一章](../第2章/README.md)进入第 2 周，把设备、告警与工单关联起来，让界面看到的数据可以追溯到明确的设备和记录。
+
+[下篇完成版 ZIP，仅供对照](./opsmind-chapter-01c.zip)

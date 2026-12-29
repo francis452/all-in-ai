@@ -1,10 +1,14 @@
 # OpsMind 实战 · 第 1 章（中）｜从模拟回答到真实模型接口
 
+[文件变更与安装](#part-2) · [回答规则](#part-3) · [模型与接口](#part-4) · [页面](#part-5) · [测试](#part-6) · [联调](#part-7) · [真实模型](#part-8) · [构建](#part-9)
+
 对应第 1 周第 02 至 04 天，建议分三次完成，每次约 60 分钟。环境安装和开通模型服务的等待时间另计。
 
 **先记住本节要解决的问题。** 同一条“资料不足”，既可能因为没有 M2 的记录，也可能因为程序认不出 M1 的另一种问法。怎样把资料交给模型，怎样限制它的选择，又怎样阻止错误结果出现在页面上？
 
-[下载中篇源码和锁文件](./opsmind-chapter-01b.zip) · [上篇](../第1章（上）/opsmind-chapter-01a.md) · [下篇](../第1章（下）/opsmind-chapter-01c.md)
+[回到上篇](../第1章（上）/opsmind-chapter-01a.md) · [进入下篇](../第1章（下）/opsmind-chapter-01c.md)
+
+<a id="part-1"></a>
 
 ## 1. 目标和前置条件
 
@@ -16,7 +20,7 @@
 | 第 03 天 | 参数、HTTP 与模型请求 | 阅读第 4、5 节，搭好运行工程，检查请求体 | 正常请求 200，错误参数 400 |
 | 第 04 天 | 结构化回答与失败处理 | 完成第 6 至 10 节，构造三种错误输出，按条件尝试真实调用 | 坏结果全部被拦截，真实实验与模拟结果分开记录 |
 
-为便于逐个替换文件，本文按工程顺序提供完整代码。第 02 天先理解输入和输出，第 03 天即可用配套包进行联调。
+第 02 天先完成第 2、3 节并执行本地验证。第 03 天接入 HTTP 和 Vue，第 04 天跑异常测试，再选择是否尝试真实模型。
 
 ~~~text
 Vue 表单 → POST /api/ai/chat → 校验 deviceId、question 和 scenario
@@ -34,38 +38,45 @@ Vue 表单 → POST /api/ai/chat → 校验 deviceId、question 和 scenario
 
 **验证范围**。两份工程在 Windows 上完成本地模拟验证。接口请求格式、响应解析及部分上游错误使用本地替身验证。未使用真实密钥发起付费请求，本文给出的模型回答是验收目标，未测结果会明确标注。macOS 提供对应步骤，未做实机验证。
 
-## 2. 准备独立的练习目录
+<a id="part-2"></a>
 
-**跟做与直接运行二选一。** 建议保留上一版，方便对照。压缩包有一个顶层文件夹 `opsmind-01b`，包含本篇全部源码及 `package-lock.json`。全部命令以实际包含 `package.json` 的这一层为项目根目录。
+## 2. 在上篇工程中增加设备编号
 
-1. Windows 在文件资源管理器中打开 `D:\Projects`。没有 D 盘时就在用户主目录创建 `Projects`。macOS 用访达打开个人目录中的 `Projects`。若目标目录已存在，先换一个新的空目录名，后续路径一起替换。
-2. **先运行**时，Windows 右键点击 [本篇源码包](./opsmind-chapter-01b.zip) →“全部解压缩”，目标选 `Projects`。macOS 将包放到 `Projects` 后双击。检查只有一层 `opsmind-01b`，打开后能直接看到 `package.json`。可先到第 7 节启动，再返回逐个阅读文件。
-3. **逐步跟做**时，在 `Projects` 里点击“新建文件夹”，命名为 `opsmind-01b`。从上一版只复制 `package-lock.json`，也可以从本篇包单独取出这个锁文件。按本文写入所有文件。不要复制 `.env`、`node_modules`、`.nuxt` 或 `.output`。
-4. 打开 VS Code，在“文件 → 打开文件夹”里选择 `opsmind-01b`。点击左侧资源管理器的项目根节点 →“新建文件”，输入每段标出的相对路径，子目录将自动建立。用 UTF-8 保存。Windows 按 `Ctrl + S`，macOS 按 `Command + S`。首次安装完成前，Nuxt 的全局名称可能暂时显示类型错误。
-5. 点击“终端 → 新建终端”。Windows 在下拉菜单选 PowerShell，macOS 选 zsh。若用全新电脑，先按[上篇的环境安装步骤](../第1章（上）/opsmind-chapter-01a.md)安装 Node.js 24.24.0、npm 11.16.0、VS Code 1.100 或以上稳定版及 Vue - Official。Windows 可使用系统自带 PowerShell 5.1 和 Edge，macOS 可用系统终端和 Safari。无需安装 Python、数据库或模型 SDK。
+**接着做**。已完成上篇时，停掉开发服务器，继续使用自己写的 `opsmind` 工程。建议在 VS Code 中先保存所有文件。只操作下表标明的新增和修改项，沿用的文件可逐一核对。本文列出的绝对路径以独立练习目录 `opsmind-01b` 为例。连续学习时，将这一级替换为 `opsmind`，相对路径完全相同。
 
-Windows PowerShell，任意目录进入本篇工程。无 D 盘时使用用户主目录。
+**独立从零做**。没有上一版也可以完成本篇。按[第 1 章上篇的环境步骤](../第1章（上）/opsmind-chapter-01a.md)安装 Node.js 24.24.0、npm 11.16.0 和 VS Code。下面的建目录命令仅用于独立练习，若目标目录已存在，请另选空目录。后文每个源码文件都给出全文。
+
+Windows PowerShell，任意目录，仅独立练习。
 
 ~~~powershell
-$root = if (Test-Path -LiteralPath 'D:\') { 'D:\Projects' } else { Join-Path $HOME 'Projects' }
-Set-Location -LiteralPath (Join-Path $root 'opsmind-01b')
+$base = if (Test-Path -LiteralPath 'D:\') { 'D:\Projects' } else { Join-Path $HOME 'Projects' }
+$project = Join-Path $base 'opsmind-01b'
+if (Test-Path -LiteralPath $project) { throw "请先检查已有目录 $project" }
+New-Item -ItemType Directory -Path $project | Out-Null
+Set-Location -LiteralPath $project
 Get-Location
-node --version
-npm.cmd --version
 ~~~
 
-macOS zsh，任意目录进入本篇工程。
+macOS zsh，任意目录，仅独立练习。
 
 ~~~bash
-cd "$HOME/Projects/opsmind-01b"
-pwd
-node --version
-npm --version
+mkdir -p "$HOME/Projects"
+mkdir "$HOME/Projects/opsmind-01b" && cd "$HOME/Projects/opsmind-01b" && pwd
 ~~~
 
-应看到本篇目录、`v24.24.0` 和 `11.16.0`。后面的“项目根目录”在 Windows 上指 `D:\Projects\opsmind-01b`，在 macOS 上指 `~/Projects/opsmind-01b`。
+在 VS Code 选“文件 → 打开文件夹”，选择正在做的 `opsmind` 或新建的 `opsmind-01b`。点击“终端 → 新建终端”，以后“项目根目录”就指这个文件夹。Windows 没有 D 盘时，目录位于个人主目录的 `Projects` 下。
 
-**与上篇的文件差异**。新增 `shared/contract.ts`、`server/utils/model.ts`、`tests/probe.mjs`。更新 `nuxt.config.ts`、`server/utils/answer.ts`、`server/api/ai/chat.post.ts`、`app/app.vue`、`tests/answer.test.mjs`。其余基础配置和锁文件保持一致。上篇只发送 question，中篇开始还需要 deviceId，请一起升级页面和接口。
+点击左侧资源管理器的根节点 →“新建文件”，输入标明的相对路径，VS Code 会建立子目录。遇到已有文件时点击打开，按下表决定是否替换全文。保存为 UTF-8，Windows 按 `Ctrl + S`，macOS 按 `Command + S`。只复制代码框里的内容。请从配置文件开始按顺序做，安装步骤出现时再安装。
+
+| 操作 | 文件 | 这一阶段何时可验证 |
+|---|---|---|
+| 沿用 4 个 | `.gitignore`、`package.json`、`tsconfig.json`、`eslint.config.mjs` | 在本节末检查安装结果 |
+| 更新配置 | `nuxt.config.ts` | 检查 `runtimeConfig` 的三项默认值 |
+| 新增共享类型、更新回答 | `shared/contract.ts`、`server/utils/answer.ts` | 第 3 节分别运行两个本地实验 |
+| 新增模型客户端、更新接口 | `server/utils/model.ts`、`server/api/ai/chat.post.ts` | 第 4 节直接发送 POST |
+| 替换页面和测试、新增探针 | `app/app.vue`、`tests/answer.test.mjs`、`tests/probe.mjs` | 第 5 至 7 节跑页面、10 个测试、7 个接口检查 |
+
+共 12 个手写文件。中篇的请求必须带 `deviceId`，旧页面和旧测试在替换前暂时不匹配新接口。第 4 节用终端直接发请求。
 
 ### 本篇的完整目录
 
@@ -88,7 +99,7 @@ opsmind-01b/
 
 ### 依赖和安装方式
 
-沿用上篇的八个直接依赖。使用锁文件时只需运行第 7 节的 `ci` 安装命令，下面的表也给出逐包安装的完整写法，便于确认版本。**不要把逐包安装和锁文件安装重复执行。** 表内的每条命令都在本篇项目根目录运行。
+本篇继续使用八个直接依赖，无新增依赖。表内命令用于核对每个包的安装方式。实际跟做时，先写完下面五个配置文件，按统一安装步骤执行一次即可。
 
 | 用途 | Windows PowerShell | macOS zsh |
 |---|---|---|
@@ -217,6 +228,30 @@ export default defineNuxtConfig({
 
 `runtimeConfig` 顶层的三个字段供服务端使用，分别对应 `NUXT_AI_MODE`、`NUXT_AI_KEY`、`NUXT_AI_MODEL`。默认 `mock`，密钥为空，真实模式默认模型为 `qwen-plus`。项目没有把密钥放进 `public`，也没有从页面接受目标地址或密钥。配置中的兼容日期无需改成今天。
 
+### 安装并核对直接依赖
+
+已保存上述五个配置文件后，先让 npm 读取本机的 `package.json`。下面的命令适用于空目录首次安装，也适用于上一版的工程。只运行与你系统对应的一组，逐行等待成功。安装会执行 `postinstall`，生成 `.nuxt` 下的配置和类型。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+npm.cmd install --no-audit --no-fund
+npm.cmd ls --depth=0
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+npm install --no-audit --no-fund
+npm ls --depth=0
+~~~
+
+**验收**。看到 `Types generated in .nuxt.`，打开根目录确认 `package-lock.json`、`node_modules` 和 `.nuxt` 已生成。第二条命令要列出表中的 8 个直接依赖。如果出现 `ENOENT`，先检查终端所在目录是否有 `package.json`。如果出现 `EBADENGINE`，检查该终端使用的 Node 版本。
+
+把第一次安装生成的锁文件和工程一起保留。它记录了间接依赖的解析结果，首次安装日期不同，结果可能有差异。只有已经持有与 `package.json` 匹配的锁文件时，才适合在全新副本里用 `npm ci` 重建依赖。
+
+<a id="part-3"></a>
+
 ## 3. 在写提示词前先决定允许回答什么
 
 ### 3.1 给事实划边界
@@ -296,6 +331,22 @@ export type Answer = {
 ~~~
 
 `as const` 保留每个场景的字面量，`typeof scenarios[number]` 将它们变成联合类型。`Input` 描述已经检查过的内部对象，因此包含填好默认值的 `scenario`。`Answer` 是页面收到的完整对象。两者都不会自动检查来自网络的数据。
+
+**验证这一步**。只加载共享模块，看看当前支持哪些实验。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+node --input-type=module -e "import { scenarios } from './shared/contract.ts'; console.log(scenarios.join(','))"
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+node --input-type=module -e "import { scenarios } from './shared/contract.ts'; console.log(scenarios.join(','))"
+~~~
+
+预期输出 `normal,missing,wrongType,invalid,slow,timeout`。这些值把页面选择与服务端校验连在一起。
 
 ### 3.3 实现输入检查、提示词、模拟回答和输出检查
 
@@ -408,7 +459,33 @@ export function decodeAnswer(raw: string, input: Input, mode: Answer['mode']): A
 
 **最容易漏掉的一层**。若用户问“应交给谁复核？”，模型误选“采集数据过期。”，同时填 R1 和布尔值 true，当前结构检查会通过。两个句子都在允许集合内。选项与问题是否匹配还要靠语义评测。这就是下篇保留十道题的理由。
 
-## 4. 从服务端发出第一条模型请求
+**验证规则和错误分支**。一次只改一个变量，先看 M1，再看 M2，最后给 M1 一条字段类型错误的回答。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+node --input-type=module -e "import { parseInput, mockText, decodeAnswer } from './server/utils/answer.ts'; for(const [deviceId,scenario] of [['M1','normal'],['M2','normal'],['M1','wrongType']]) { const q=parseInput({deviceId,question:'M1 的 E17 表示什么？',scenario}); console.log(deviceId,decodeAnswer(mockText(q),q,'mock')?.status ?? 'rejected') }"
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+node --input-type=module -e "import { parseInput, mockText, decodeAnswer } from './server/utils/answer.ts'; for(const [deviceId,scenario] of [['M1','normal'],['M2','normal'],['M1','wrongType']]) { const q=parseInput({deviceId,question:'M1 的 E17 表示什么？',scenario}); console.log(deviceId,decodeAnswer(mockText(q),q,'mock')?.status ?? 'rejected') }"
+~~~
+
+预期三行如下。
+
+~~~text
+M1 supported
+M2 insufficient
+M1 rejected
+~~~
+
+第二行是有效的业务回答，第三行是格式不合格，后面通过 HTTP 分别验证 200 和 502。
+
+<a id="part-4"></a>
+
+## 4. 编写模型客户端并接通问答接口
 
 ### 4.1 阅读外层协议，再取出内层答案
 
@@ -483,6 +560,22 @@ Node 原生 `fetch` 在这里完成 HTTPS 请求。第三方地址固定在服�
 
 `response.json()` 取出外层对象。`choices[0].message.content` 仍是字符串。`JSON.parse(raw)` 才能把内部字符串变成可检查的对象。先检查 `finish_reason` 可以及时发现输出被截断的情况。这个小项目不把服务商的错误正文、堆栈或鉴权信息直接展示给用户。
 
+**验证模型客户端，不需要密钥**。将本地函数作为最后一个参数，检查真正发给模型的消息数量和响应提取。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+node --input-type=module -e "import { callModel } from './server/utils/model.ts'; const input={deviceId:'M1',question:'M1 的 E17 表示什么？',scenario:'normal'};const send=async(url,init)=>{console.log(JSON.parse(init.body).messages.length);return Response.json({choices:[{finish_reason:'stop',message:{content:'ok'}}]})}; console.log(await callModel(input,'','qwen-plus',send))"
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+node --input-type=module -e "import { callModel } from './server/utils/model.ts'; const input={deviceId:'M1',question:'M1 的 E17 表示什么？',scenario:'normal'};const send=async(url,init)=>{console.log(JSON.parse(init.body).messages.length);return Response.json({choices:[{finish_reason:'stop',message:{content:'ok'}}]})}; console.log(await callModel(input,'','qwen-plus',send))"
+~~~
+
+先打印 `2`，再打印 `ok`。此处只测外层协议，`ok` 若进入业务检查会被拒绝。
+
 ### 4.2 用一个接口统一处理两种来源
 
 **文件 `server/api/ai/chat.post.ts`**
@@ -546,7 +639,60 @@ export default defineEventHandler(async (event) => {
 4. 两种模式都执行 `decodeAnswer`。成功才向浏览器返回结论，解析失败统一给出 502。
 5. `slow` 和 `timeout` 是为下篇准备的受控延迟，仅在模拟模式下生效。
 
+### 先发一条请求验证接口
+
+连续学习时可保留原来的页面，此时只测接口。独立从零做时，先建立下面的临时页面。
+
+先用最小页面确认 Nuxt 能渲染，接入业务页面时会替换这个文件。**这段只用于中途验收**，它与后面的页面不需要拼在一起。
+
+Windows 临时文件为 `D:\Projects\opsmind-01b\app\app.vue`，macOS 临时文件为 `~/Projects/opsmind-01b/app/app.vue`。
+
+~~~vue
+<template>
+  <main>
+    <h1>OpsMind</h1>
+    <p>本机页面已启动。</p>
+  </main>
+</template>
+~~~
+
+Windows PowerShell，终端 A，项目根目录。
+
+~~~powershell
+$env:NUXT_AI_MODE = 'mock'
+npm.cmd run dev
+~~~
+
+macOS zsh，终端 A，项目根目录。
+
+~~~bash
+export NUXT_AI_MODE=mock
+npm run dev
+~~~
+
+终端 A 留在运行状态。在 VS Code 终端面板点击加号创建终端 B。下面以 3000 端口为例，若终端 A 的 Local 地址使用了其他端口，请同步调整。
+
+Windows PowerShell，终端 B，项目根目录。
+
+~~~powershell
+node --input-type=module -e "const r=await fetch('http://127.0.0.1:3000/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:'M1',question:'M1 的 E17 表示什么？'})});const a=await r.json();console.log(r.status,a.mode,a.status,a.evidenceId)"
+~~~
+
+macOS zsh，终端 B，项目根目录。
+
+~~~bash
+node --input-type=module -e "const r=await fetch('http://127.0.0.1:3000/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:'M1',question:'M1 的 E17 表示什么？'})});const a=await r.json();console.log(r.status,a.mode,a.status,a.evidenceId)"
+~~~
+
+预期打印 `200 mock supported R1`。如果收到 400，请确认正文带有 `deviceId`，接口文件也已更新。页面会在下一步接入这个请求。
+
+完成后回到终端 A 按 `Ctrl + C` 停服。Windows 若询问是否终止批处理，输入 `Y` 回车。
+
+<a id="part-5"></a>
+
 ## 5. 给 Vue 页面接入设备编号
+
+把 `app/app.vue` 全文替换为以下版本。
 
 **文件 `app/app.vue`**
 
@@ -640,6 +786,26 @@ strong, h2 { color: #006657; }
 
 此处保留简单的单请求页面。设备或问题改变时清除旧结果。提交时临时禁用输入，等待一个请求完成，失败后恢复输入。`$fetch<Answer>` 帮助编辑器提示类型，真正的数据检查发生在服务端。看响应里的 `mode` 可以判断答案来源。选择下篇的实验场景前，先确认自己处于模拟模式。
 
+### 检查页面与接口是否已经对上
+
+Windows PowerShell，终端 A，项目根目录。
+
+~~~powershell
+$env:NUXT_AI_MODE = 'mock'
+npm.cmd run dev
+~~~
+
+macOS zsh，终端 A，项目根目录。
+
+~~~bash
+export NUXT_AI_MODE=mock
+npm run dev
+~~~
+
+访问 Local 地址。在页面保留 M1 的默认问题，提交后应看到“模拟回答”和 R1。改选 M2 并输入“M2 的 E17 也一样吗？”，再次提交，应显示“无可引用记录”。如果看到上篇旧页面，先核对终端目录、地址端口和 `app/app.vue`。完成后回到终端 A 按 `Ctrl + C` 停服。Windows 若询问是否终止批处理，输入 `Y` 回车。
+
+<a id="part-6"></a>
+
 ## 6. 为输入、模型和接口编写测试
 
 ### 6.1 无需启动服务器的单元测试
@@ -725,6 +891,20 @@ test('区分鉴权失败、限流、截断和上游错误', async () => {
 
 前四项覆盖请求和业务规则。接下来三项故意给模型输出制造错误。最后三项检查越界字段、本地请求替身和上游异常。`Response.json` 在测试进程中构造响应，`send` 参数确保没有把任何请求发到百炼。遇到失败时，先从断言中找 `actual` 和 `expected`，再回到对应函数。
 
+运行下列命令。确保 `pass 10`、`fail 0` 后再新增接口探针。
+
+Windows PowerShell，项目根目录。
+
+~~~powershell
+npm.cmd run test
+~~~
+
+macOS zsh，项目根目录。
+
+~~~bash
+npm run test
+~~~
+
 ### 6.2 需要启动服务器的接口测试
 
 **文件 `tests/probe.mjs`**
@@ -765,16 +945,16 @@ for (const [name, body, expected, code] of checks) {
 
 脚本只连接本机回环地址。它分别检查了响应码、错误标识和“错误响应不能带结论”。测试失败会退出并显示断言位置。请在 mock 模式运行。
 
+<a id="part-7"></a>
+
 ## 7. 启动并验证完整工程
 
-先用模拟模式。确保本篇目录里没有从其他项目复制过来的 `.env`。以下设置只影响当前终端及其子进程。两组命令各选对应的系统，首次安装时保持联网。`ci` 使用锁文件并重建当前目录的依赖，只在这份独立的练习目录执行。
+本节先运行 mock 模式的 HTTP 接口练习。前面的安装和单元测试完成后，在终端 A 启动。
 
 Windows PowerShell，终端 A，项目根目录。
 
 ~~~powershell
 $env:NUXT_AI_MODE = 'mock'
-npm.cmd ci --no-audit --no-fund
-npm.cmd ls --depth=0
 npm.cmd run dev
 ~~~
 
@@ -782,12 +962,8 @@ macOS zsh，终端 A，项目根目录。
 
 ~~~bash
 export NUXT_AI_MODE=mock
-npm ci --no-audit --no-fund
-npm ls --depth=0
 npm run dev
 ~~~
-
-每条命令结束后确认成功再执行下一条。npm 11.16.0 可能出现关于 esbuild 的 `allow-scripts` 提示。本教程验证时出现了此提示，安装和构建仍成功。先看退出码，避免批量放行陌生脚本。若手写项目且未复制锁文件，将第二行替换为 Windows PowerShell 的 `npm.cmd install --no-audit --no-fund` 或 macOS zsh 的 `npm install --no-audit --no-fund`，均在项目根目录执行。安装提示 `Types generated in .nuxt.`，随后列出八个依赖。以后再启动只需要第一行和最后一行。
 
 1. 保持终端 A 运行。浏览器访问终端显示的地址，通常为 `http://127.0.0.1:3000/`。若上一版仍在运行，先停止它，或按实际端口访问。
 2. Windows Edge 按 `F12`，macOS Chrome 按 `Command + Option + I`。Safari 在“设置 → 高级”启用开发者功能，再在“开发”菜单打开网页检查器。选择“网络 / Network”，过滤 `chat`。
@@ -847,6 +1023,8 @@ M2 0
 ~~~
 
 再把两条命令中与你的系统对应的那一条末尾的 `JSON.parse(m[1].content).records.length` 改成 `m[1].content`，运行后即可对照看到两份用户消息的完整 JSON。只在本文的虚构资料上练习。日常不要把包含敏感数据的请求体输出到日志。
+
+<a id="part-8"></a>
 
 ## 8. 切换真实模型并做对照实验
 
@@ -915,6 +1093,8 @@ NUXT_AI_MODEL=qwen-plus
 NUXT_AI_KEY=
 ~~~
 
+<a id="part-9"></a>
+
 ## 9. 运行四项质量检查与本地生产预览
 
 先回到运行开发服务器的终端，按 `Ctrl + C` 停止。如果 Windows 询问是否终止批处理，按 `Y` 回车。另开一个终端，在本篇项目根目录逐行执行。以下生产预览强制使用模拟模式，绑定本机回环地址。某一步失败就先修复再重跑。
@@ -945,11 +1125,15 @@ HOST=127.0.0.1 PORT=3101 npm run start
 
 预期 lint 和类型检查未报告错误，测试显示 `pass 10`、`fail 0`，构建显示 `Build complete`。打开 `http://127.0.0.1:3101/`，重复 M1 和 M2 两次提问，检查来源标记、结论、证据和复核事项。完成后按 `Ctrl + C` 停止并关闭此终端。若端口被占用，同时更改命令和浏览器地址中的端口号。
 
+<a id="part-10"></a>
+
 ## 10. 常见错误与排查顺序
 
 | 现象 | 从哪里查 | 怎样修复 |
 |---|---|---|
-| 安装时找不到锁文件 | 根目录是否出现 `package-lock.json` | 解压包内锁文件或按第 7 节手写版首次安装 |
+
+| 首次安装报 EUSAGE | 根目录里是否已有自己生成的锁文件 | 按第 2 节执行 `npm install`，先生成锁文件 |
+
 | 编辑器提示找不到 `.nuxt` 中的文件 | 看安装末尾是否成功执行 prepare | 修复首个安装错误后再次安装，再运行 lint |
 | 请求返回 400 INVALID_INPUT | Network → Payload | 检查 `deviceId` 大小写、文本类型、长度及场景名。旧版页面只发问题，会被新版接口拒绝 |
 | 脚本报连接失败或 HTML 解析异常 | 开发服务器及端口 | 在终端 A 确认网址，将脚本端口改为页面实际端口 |
@@ -961,6 +1145,8 @@ HOST=127.0.0.1 PORT=3101 npm run start
 | 502 INVALID_OUTPUT | 字段、格式、证据或停止原因不合约定 | 先跑本地探针，在测试中复现三种异常。不要为了显示答案取消检查 |
 | 429 RATE_LIMIT | 频率或额度限制 | 停止重复提交，核对控制台限流和可用额度 |
 | 504 MODEL_TIMEOUT | 服务端等待超过 15 秒 | 检查网络与供应商延迟，稍后人工重试。超时并不能保证远端未计费 |
+
+<a id="part-11"></a>
 
 ## 11. 小结与检查清单
 
@@ -976,4 +1162,6 @@ HOST=127.0.0.1 PORT=3101 npm run start
 
 **继续下一章的确认点**
 
-准备好后进入[第 1 章（下）](../第1章（下）/opsmind-chapter-01c.md)。两篇已经一并给出，你也可以在这里暂停，完成上面的检查再继续。
+完成检查后，继续阅读[第 1 章（下）](../第1章（下）/opsmind-chapter-01c.md)。也可以回复 **继续第1章（下）**。
+
+[中篇完成版 ZIP，仅供对照](./opsmind-chapter-01b.zip)
