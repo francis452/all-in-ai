@@ -4097,4 +4097,4 @@ npm run check:manual -- 3105 alice
 
 [完整工程 ZIP](./opsmind-chapter-05.zip) · [24 项接口验收表](./opsmind-chapter-05-eval.csv) · [返回教程目录](../README.md)
 
-**继续下一章的确认点**　完成验收后回复 **继续第6章**。
+**继续下一章的确认点**。完成验收后回复 **继续第6章**，或打开[第六章](../第6章/README.md)，学习生成工单草稿、人工确认和防止重复建单。
