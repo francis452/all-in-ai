@@ -10356,4 +10356,4 @@ npm run audit:cases
 
 [完整工程](./opsmind-chapter-11.zip) · [40 题调试报告](./opsmind-chapter-11-eval.csv) · [前后自测记录](./opsmind-chapter-11-walk.csv) · [候选版本与验证证据](./opsmind-chapter-11-rc1.zip) · [返回教程目录](../README.md)
 
-**继续下一章的确认点**　完成上述核对后回复 **继续第12章**。下一章先固定评分标准与分母，再使用同一版本做独立验收。
+**继续下一章的确认点**　完成上述核对后进入[第 12 章](../第12章/README.md)。下一章先固定评分标准与分母，再使用同一版本做独立验收。
