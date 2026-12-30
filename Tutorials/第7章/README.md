@@ -6016,4 +6016,4 @@ NUXT_AI_MODE=mock OPSMIND_USER=alice OPSMIND_REVOKED=0 OPSMIND_EDITION=v2 PORT=3
 
 [可选对照工程 ZIP](./opsmind-chapter-07.zip) · [50 行评测表](./opsmind-chapter-07-eval.csv) · [返回教程目录](../README.md)
 
-**继续下一章的确认点**　完成验收后回复 **继续第8章**。
+**继续下一章的确认点**　完成检查后进入[第 8 章](../第8章/README.md#upgrade)，选取可比较的任务，判断人工查阅、关键词搜索与 AI 辅助各自适合哪些场景。
