@@ -7942,4 +7942,4 @@ cat ./reports09/mixed/results.csv
 
 [完整对照工程](./opsmind-chapter-09.zip) · [标准任务报告](./opsmind-chapter-09-eval.csv) · [换序任务报告](./opsmind-chapter-09-mixed.csv) · [返回教程目录](../README.md)
 
-**继续下一章的确认点**　完成验收后回复 **继续第10章**。下一章在新环境启动系统，验证配置、重启与备份恢复。
+**继续下一章的确认点**　完成验收后进入[第 10 章](../第10章/README.md#upgrade)，在新环境启动系统，验证配置、重启与备份恢复。
