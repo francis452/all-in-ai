@@ -6766,4 +6766,4 @@ npm run check:manual -- 3108 alice
 
 [可选对照工程 ZIP](./opsmind-chapter-08.zip) · [50 行评测表](./opsmind-chapter-08-eval.csv) · [返回教程目录](../README.md)
 
-**继续下一章的确认点**　完成验收后回复 **继续第9章**。
+**继续下一章的确认点**　完成以上验收后进入[第 9 章](../第9章/README.md#upgrade)，把设备型号、手册版本、访问权限、模型超时和重复提交写成可以反复运行的测试。

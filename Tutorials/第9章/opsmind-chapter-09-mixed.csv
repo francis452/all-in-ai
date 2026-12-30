@@ -1,0 +1,18 @@
+﻿顺序,任务,状态,退出码,本地日志
+1,test,通过,0,reports09/mixed/1-test.log
+2,lint,通过,0,reports09/mixed/2-lint.log
+3,check:mutation -- model,通过,0,reports09/mixed/3-check-mutation-model.log
+4,evaluate,通过,0,reports09/mixed/4-evaluate.log
+5,typecheck,通过,0,reports09/mixed/5-typecheck.log
+6,check:mutation,通过,0,reports09/mixed/6-check-mutation.log
+7,sql,通过,0,reports09/mixed/7-sql.log
+8,evaluate:review,通过,0,reports09/mixed/8-evaluate-review.log
+9,build,通过,0,reports09/mixed/9-build.log
+10,check:browser,通过,0,reports09/mixed/10-check-browser.log
+11,evaluate:compare,通过,0,reports09/mixed/11-evaluate-compare.log
+12,check:race,通过,0,reports09/mixed/12-check-race.log
+13,check:approval,通过,0,reports09/mixed/13-check-approval.log
+14,legacy,通过,0,reports09/mixed/14-legacy.log
+15,evaluate:lab,通过,0,reports09/mixed/15-evaluate-lab.log
+16,check:access,通过,0,reports09/mixed/16-check-access.log
+17,check:pg,通过,0,reports09/mixed/17-check-pg.log
