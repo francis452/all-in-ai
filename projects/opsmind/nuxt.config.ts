@@ -6,6 +6,11 @@ export default defineNuxtConfig({
   modules: [
     '@nuxt/eslint'  // 启用 ESLint 集成
   ],
+  runtimeConfig: {
+    aiMode: 'mock',
+    aiKey: '',
+    aiModel: 'qwen-plus',
+  },
   app: {
     head: {  // 直接影响浏览器标签标题和文档语言
       htmlAttrs: {
