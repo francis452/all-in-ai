@@ -5140,4 +5140,4 @@ NUXT_AI_MODE=live OPSMIND_USER=alice OPSMIND_REVOKED=0 OPSMIND_EDITION=v2 PORT=3
 
 [完整工程 ZIP](./opsmind-chapter-06.zip) · [15 项审批验收表](./opsmind-chapter-06-eval.csv) · [返回教程目录](../README.md)
 
-**继续下一章的确认点**　完成验收后回复 **继续第7章**。
+**继续下一章的确认点**　完成验收后进入[第 7 章](../第7章/README.md#upgrade)，补齐 50 个案例，并练习模型离线、弱网与异常恢复。
