@@ -685,7 +685,13 @@ textarea, button {
   border-radius: 8px;
   padding: 8px 12px;
 }
-textarea { display: block; width: 100%; margin: 8px 0 14px; resize: vertical; }
+textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0 14px;
+  resize: vertical;
+}
 button, summary { cursor: pointer; }
 button:disabled { opacity: .65; cursor: wait; }
 button:hover:not(:disabled) { border-color: #007361; }
@@ -697,6 +703,10 @@ p { overflow-wrap: anywhere; }
 :focus-visible { outline: 3px solid #208077; outline-offset: 3px; }
 </style>
 ~~~
+
+**为什么输入框可以用 `width: 100%`？** 这里的百分比以表单内容区为基准，表单左右各 `20px` 的内边距已经扣除。使用 `border-box` 时，输入框自身的内边距和边框也包含在这 100% 内。页面开头的全局规则已经设置了这一点，这里再显式写一次，方便单独复制输入框样式。
+
+如果输入框右侧越界，按 F12，在“元素”中选中 `textarea#question`，打开“计算样式”（Computed），搜索 `box-sizing`。若显示 `content-box`，输入框实际会多占 `2 × (12px + 1px) = 26px`。改为 `border-box` 后，输入框两侧到表单边框内沿的距离都应为 `20px`，无需用 `calc()` 再减表单的内边距。
 
 你熟悉的 Vue 表单在这里增加了三个关键约束。
 
