@@ -16,7 +16,7 @@
 
 ## 开始前 · 三组实验分开运行
 
-从[第四周完成版](../week-04/week-04.zip)继续。没有现成项目就解压到空目录，进入含 package.json 的目录，使用 Node 24 和 PowerShell，运行 `npm ci` 和 `node --test tests/*.test.mjs`。起点应有 51 项通过。新文件按下方相对路径创建，已准备好的对照包内含三套锁文件，均不含依赖和密钥。
+沿用第四周完成版。先执行 `node --test tests/*.test.mjs`，起点应为 51 项通过。新文件按下方相对路径创建。
 
 | 目录 | 用途 | 从零开始时 |
 |---|---|---|
@@ -26,16 +26,39 @@
 
 本周只做本机部署，不暴露公网端口。录屏由你实际操作录制，示例输出用来核对。真实设备、云模型和生产库都不参与。
 
+**从 Markdown 接着写**　沿用[上周正文](../week-04/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 4 ./before-w5`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
+**先确认进程和数据的位置。** 浏览器连 Nuxt 服务。ship 脚本还会另开一个临时内存库。并发实验启动独立 PostgreSQL 实例。MCP 客户端则通过标准输入输出和本机子进程交换协议消息。它们会用同样的虚构设备号，却不会自动共享刚才那一笔工单。
+
+两个独立实验的锁文件也有 Markdown 附录，分别是 [PostgreSQL](../locks/pg.md) 和 [MCP](../locks/mcp.md)。手写路线用各自的 npm install 生成锁即可。
+
+### 本周文件怎么接起来
+
+按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+
+- [D29](#d29)　`server/agent/lookup.ts`、`tests/lookup.test.mjs`
+- [D31](#d31)　`server/api/health.get.ts`、`tests/ship.mjs`
+- [D32](#d32)　`labs/pg/package.json`、`labs/pg/local.mjs`、`labs/pg/race.mjs`
+- [D33](#d33)　`labs/mcp/package.json`、`labs/mcp/server.mjs`
+- [D34](#d34)　`labs/mcp/client.mjs`
+
 <a id="d29"></a>
 
 ## D29 · 引用真的存在，为什么回答还是错的？
+
+### 正确引用为什么仍会误导用户
+
+先分开看三个判断。资料是否属于当前用户？条款是否涉及 E17？条款有没有给出用户需要的价格？对于“E17 维修费是多少”，第三周检索的前两问都可以回答“是”，第三问却缺依据。
+
+给演示入口加一道**意图范围**检查，先限制应用愿意处理的问题，再进入检索。好处是超范围问题零次模型调用，代价是合法改写也可能被拒。它适合任务固定、必须说清能力边界的演示。评价这道检查时，同时保留一条被正确挡住的问题和一条应该放行的问题。
+
+从输入到检索只做一次规范化。`E 17` 与 `e17` 在本练习应识别为同一码。若第一道检查用去掉空格的文本，后续检索却读取原问，会出现入口接受、检索拒绝的矛盾。
 
 回看[第三周 D18](../week-03/README.md#d18)。问“E17 维修费是多少？”检索命中 E17，引用里却只有采集数据过期和复核要求。前三周的引文核验只能证明文字确实来自手册。今天把产品范围收窄到可验收的“查询 E17 手册定义”，其余问题转人工。
 
 **先写反例。** 在测试文件里先保留第一项，暂时不导入 lookup。旧代码能返回正确编号却没有价格，第一项通过正好复现了缺口。补齐新入口，再运行全部三项。
 
-<details>
-<summary>对照代码 · server/agent/lookup.ts</summary>
+#### 写入 `server/agent/lookup.ts`
 
 ~~~ts
 import { review } from './review.ts'
@@ -56,10 +79,7 @@ export async function lookup(
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/lookup.test.mjs</summary>
+#### 写入 `tests/lookup.test.mjs`
 
 ~~~js
 import { after, test } from 'node:test'
@@ -96,8 +116,6 @@ test('允许的手册问题仍有引用，站点隔离仍有效', async () => {
 })
 ~~~
 
-</details>
-
 ```powershell
 node --test tests/lookup.test.mjs
 ```
@@ -112,7 +130,13 @@ node --test tests/lookup.test.mjs
 
 ## D30 · 冻结一个能交给别人的版本
 
-选读 [TS 19](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第19章-部署与上线.md) 的部署准备。先跑回归和构建，再记下版本。如果使用 Git，在你的练习工程记录当前提交号和未提交改动。用对照包时保存文件名和本机计算的 SHA256，后续比较用同一份包。下面的 Get-FileHash 在 ZIP 所在目录执行。
+### 交付版本包含哪些东西
+
+代码决定要做的事，依赖锁文件决定具体安装哪些版本，运行配置决定接模拟还是真实服务，样本决定应该得到什么。只保存一段成功视频无法重放这四项条件。下面先固定最小清单，再录一次正常和一次拒绝。
+
+**手写路线的记录命令**　在工程根目录执行 `node --version`、`npm --version` 和 `npm ls --depth=0`。记录这三条输出、当前进度 D30、模拟模式和实际跑过的命令。等 D31～34 的文件也写完，再做本周最终归档。
+
+选读 [TS 19](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第19章-部署与上线.md) 的部署准备。先跑回归和构建，再记下版本。如果使用 Git，在你的练习工程记录当前提交号和未提交改动。用对照包时保存文件名和本机计算的 SHA256，后续比较用同一份包。只有使用 ZIP 时才需要下面这条命令，在 ZIP 所在目录执行。
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath .\week-05.zip
@@ -138,10 +162,21 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\week-05.zip
 
 ## D31 · 不开开发服务器，交付检查还能通过吗？
 
+### 开发服务、构建产物和健康检查
+
+`npm run dev` 方便边改边看。`npm run build` 把应用编译成部署目录，`node .output/server/index.mjs` 才是在运行这份产物。改过源代码却没重新构建时，生产进程仍可能表现得像旧版。端口是监听地址的一部分，客户端和服务端必须对上。
+
+| 看到的结果 | 可以确定 | 还需要另测 |
+|---|---|---|
+| health 报 ok | 进程可接收该请求 | 模型额度、数据库是否正常 |
+| M1 返回 R1 | 第一周模拟问答可用 | 701 的审批逻辑 |
+| LOCAL PASS | 脚本进程中审批与重放成功 | 浏览器直接写入真实工单 |
+
+先猜想一个反例。如果路由拼错，HTTP 会失败。如果只改坏审批 SQL，进程仍能响应健康请求。拆成两条结果才能知道先查哪一边。
+
 本周选本机生产构建。健康接口只报告服务名、存活状态和是否处于模拟模式，不输出密钥或完整环境。它回答“这个进程能接请求吗？”数据库和模型是否可用还要单独验证。
 
-<details>
-<summary>对照代码 · server/api/health.get.ts</summary>
+#### 写入 `server/api/health.get.ts`
 
 ~~~ts
 export default defineEventHandler((event) => {
@@ -150,10 +185,7 @@ export default defineEventHandler((event) => {
 })
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/ship.mjs</summary>
+#### 写入 `tests/ship.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -202,11 +234,9 @@ finally {
 }
 ~~~
 
-</details>
-
 ### A. 从干净目录构建
 
-另找一个空目录，解压第五周对照包，或移入自己完成的源码和锁文件。不要复制 node_modules、.nuxt、.output 或 .env。进入内层项目目录后逐条运行，任一失败先停止排查。根目录 `npm test` 仍只测第一周，完整回归要用下面的通配命令。
+另找一个空目录，放入自己完成的源码和锁文件。自动复现到 D31 时也可以在仓库根目录运行 `node Tutorials/from-markdown.mjs D31 ./demo-d31`，再进入 demo-d31。不要复制 node_modules、.nuxt、.output 或 .env。进入内层项目目录后逐条运行，任一失败先停止排查。根目录 `npm test` 仍只测第一周，完整回归要用下面的通配命令。
 
 ```powershell
 npm ci
@@ -244,6 +274,14 @@ LOCAL PASS: 701 → PV-A-v2-E17 → WO-701 × 1
 
 ## D32 · 证明两个会话确实发生过竞争
 
+### 为什么 Promise.all 不能自动证明并发正确
+
+JavaScript 同时发起两个 Promise，数据库驱动仍可能把它们排进同一个连接。要证明第二个事务等待了第一把锁，需要独立连接、可区分的会话标识和可观察的等待证据。
+
+把审批想成两位柜员各拿一张同一业务的请求。A 已经改好记录但尚未提交，B 的查询碰到这把行锁。B 继续执行前必须重新看实际状态。若 A 已提交，B 应取回同一张单。若 A 回滚，B 才有机会完成原本尚未成功的操作。下面只演示前一种路径。
+
+结果要看两层。数据库事实是仅一张工单和一条审批记录。业务事实是两次调用都返回同一单号，第二次明确标记 replay。错误码 23505 另外验证唯一约束，不等于第二次正常请求必须报错。
+
 选读 [TS 17 §17.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。第四周的两次提交按顺序执行。这次要让 A 已经写入、尚未提交，B 就发起相同请求。在 A 里查 `pg_blocking_pids`，只有看到 B 正在等 A，才算复现了竞争。
 
 ```text
@@ -257,19 +295,15 @@ LOCAL PASS: 701 → PV-A-v2-E17 → WO-701 × 1
 
 手写时新建 `labs/pg`，按下面三个文件创建，首次执行 `npm install --prefix labs/pg --ignore-scripts` 生成该目录的锁。使用对照包则直接执行后文的 npm ci。无需更改根项目依赖。
 
-<details>
-<summary>对照代码 · labs/pg/package.json</summary>
+#### 写入 `labs/pg/package.json`
 
 ~~~json
 {"name":"opsmind-lab","version":"1.0.0","private":true,"type":"module","dependencies":{"postgres":"3.4.11"},"optionalDependencies":{"@embedded-postgres/windows-x64":"17.12.0-beta.19"}}
 ~~~
 
-</details>
-
 Windows x64 的实验包带可选的 PostgreSQL 二进制依赖，安装时需要允许 optional 依赖。脚本也支持把环境变量 `LAB_PG_BIN` 指到自己信任的 PostgreSQL bin 目录，需要其中的 initdb、pg_ctl 和 postgres。使用普通用户运行。脚本不用已有连接字符串，不依赖系统常驻服务。
 
-<details>
-<summary>对照代码 · labs/pg/local.mjs</summary>
+#### 写入 `labs/pg/local.mjs`
 
 ~~~js
 import { execFileSync } from 'node:child_process'
@@ -339,16 +373,13 @@ export async function withPostgres(experiment) {
 }
 ~~~
 
-</details>
-
 启动脚本选用回环地址上的空闲端口、临时目录和一次性密码。只在确认停止后清理本次新建的实例。若启动状态不明会留下目录供你查看 server.log。先检查端口、二进制和权限，不要在已有业务数据目录执行初始化。Windows 环境下路径和引号容易影响 pg_ctl，脚本将空套接字目录写到临时配置中。
 
 ### B. 复用业务代码，不复制确认逻辑
 
 `postgres` 驱动返回行数组，第四周的代码读取 `result.rows`。适配器只转换返回形状和事务入口。SQL 来自受控的本地文件，运行时业务值通过参数传入。A 使用已有事务，B 使用独立连接自己的事务。两个客户端都限制为一个连接，避免观察到不同后端。
 
-<details>
-<summary>对照代码 · labs/pg/race.mjs</summary>
+#### 写入 `labs/pg/race.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -415,8 +446,6 @@ await withPostgres(async (a, b) => {
 })
 ~~~
 
-</details>
-
 ```powershell
 npm ci --prefix labs/pg --ignore-scripts
 node labs/pg/race.mjs
@@ -437,21 +466,28 @@ node labs/pg/race.mjs
 
 ## D33 · 用岗位反馈决定是否做 MCP
 
+### MCP 在本实验中多做了什么
+
+直接调用时，一个函数传入设备号，返回 JavaScript 数组。换成 MCP 后，客户端先了解服务暴露了哪些工具以及需要什么输入，再通过协议发出请求。服务端解析请求，仍由原来的只读函数完成业务检查。
+
+```text
+客户端 → 列出工具 → 读取名称和参数结构
+客户端 → 请求工具 → 服务端固定会话 → 原查询函数 → 序列化结果
+```
+
+`stdio` 表示用子进程的标准输入和输出传输消息。把普通调试文本写入 stdout 可能混进协议，所以普通日志走 stderr。把功能包装成工具不会自动产生站点授权，也不必让模型拥有数据库凭据。
+
 **主任务**　选最近两次技术面重复出现的弱项。例如，关掉代码后画出 D32 两个事务的时序，用三分钟解释行锁、唯一约束和业务重放各解决什么问题。自己改一个条件，预测失败，再跑实验。若能说清今天的目标，就不必为选修件安装依赖。
 
 **选修**　有目标岗位要求 MCP 时，读 [TS 09 §9.1、9.2、9.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第09章-MCP协议.md)。今天只暴露一个只读查询。服务端持有 A 站测试身份，工具输入只能有 deviceId。使用本机 stdio，不开放网络端口。为保证本套示例可复现，独立实验固定使用下面的 SDK 版本，外部课程若采用不同版本，按本页的导入和测试运行。
 
-<details>
-<summary>对照代码 · labs/mcp/package.json</summary>
+#### 写入 `labs/mcp/package.json`
 
 ~~~json
 {"name":"opsmind-lab","version":"1.0.0","private":true,"type":"module","dependencies":{"@modelcontextprotocol/sdk":"1.32.1","zod":"4.6.7"}}
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · labs/mcp/server.mjs</summary>
+#### 写入 `labs/mcp/server.mjs`
 
 ~~~js
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -479,18 +515,19 @@ process.stdin.once('end', () => { void db.close() })
 await server.connect(new StdioServerTransport())
 ~~~
 
-</details>
-
 手写时创建 `labs/mcp` 下的两个文件，执行 `npm install --prefix labs/mcp --ignore-scripts`。对照包已有锁，使用 `npm ci --prefix labs/mcp --ignore-scripts`。stdout 用于协议消息，需要调试时写 stderr。客户端会启动这个进程，不用手动在另一窗口打开它。
 
 <a id="d34"></a>
 
 ## D34 · 直调与 MCP 的结果一致吗？
 
+### 用同一份输入验证适配层
+
+对照实验应只改变调用方式。直调与 MCP 分别使用相同的虚构库、A 站身份和设备输入。先核对可见数据，再核对空列表、越权与额外参数。两边若都返回空数组，仍要追问它是合法空结果，还是适配层吞掉了拒绝错误。
+
 没选 MCP 的同学用前两小时复测本周最薄弱的一项，写下旧结果、修改和新结果。选做 MCP 时新增客户端，观察实际工具列表和每个设备的结果。
 
-<details>
-<summary>对照代码 · labs/mcp/client.mjs</summary>
+#### 写入 `labs/mcp/client.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -532,8 +569,6 @@ finally {
   await db.close()
 }
 ~~~
-
-</details>
 
 ```powershell
 node labs/mcp/client.mjs
