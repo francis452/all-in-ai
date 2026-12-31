@@ -2,7 +2,7 @@
 
 用 Vue、Nuxt、Node.js 和 SQL 做光伏储能告警复核助手。练习数据均为虚构，项目不连接真实设备。
 
-- [从第一周开始](./Tutorials/week-01/README.md) · [第二周动手写工具循环](./Tutorials/week-02/README.md)
+- [从第一周开始](./Tutorials/week-01/README.md) · [第二周动手写工具循环](./Tutorials/week-02/README.md) · [第三周手册检索](./Tutorials/week-03/README.md) · [第四周工单审批](./Tutorials/week-04/README.md)
 - [每周教程目录](./Tutorials/README.md) · [90 天学习与求职日历](./ai-learning-roadmap-2027.md) · [职业规划](./career-plan-2027.md)
 
 [练习工程](./projects/opsmind/)保持初始状态。每周完整实现和测试放在对应的对照包中，解压到单独目录即可复现。
