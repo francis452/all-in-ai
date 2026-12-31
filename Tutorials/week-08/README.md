@@ -16,13 +16,33 @@
 | [D55](#d55) | 单跑留出题，提交报告 | 说清样本、未测项和取舍，半天机动 |
 | [D56](#d56) | 休息 | 保存面试材料 |
 
-**怎么开始**　使用 Node 24、PowerShell，进入解压后有根 package.json 的目录执行 `npm ci`。从[第七周包](../week-07/week-07.zip)手写时先跑 `node --test tests/*.test.mjs`，应有 64 项。依次新增下文的文件，到 D55 再从本周包单独复制 `tests/holdout.mjs` 到自己的 tests 目录。从本周包直接复现时可跳过写文件，先运行 `node tests/week8.mjs`。不需要启动 Nuxt、安装浏览器依赖或配置密钥。
+手写时先跑 `node --test tests/*.test.mjs`，应有 64 项。按天补齐下文文件。自动生成本周工程后可以直接运行 `node tests/week8.mjs`。默认无需启动 Nuxt、安装浏览器依赖或配置密钥。
 
 **先分清两个实验。** 默认的 `simulate-v1` 用两段固定规则模拟两种行为，验证题库、配对、归因和报告。修改提示词文本不会改变离线结果。选做的 `--live` 才把两版提示词发给在线模型，只比较最后一步的展示决策。两个实验的工具调用都由脚本驱动，数据库查询、检索、权限和引文校验执行原有代码。报告分开保存，不能混用数字。
+
+**从 Markdown 接着写**　沿用[上周正文](../week-07/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 7 ./before-w8`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
+**实验对象**　先用正常路径讲清一次判分。Q01 有正确原文，参考答案为 QUOTE_A。末步标签 QUOTE 表示允许展示，代码再用证据所属站点把它转换成 QUOTE_A。最后才做精确比较。模型永远不能看到本题参考答案。
+
+### 本周文件怎么接起来
+
+按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+
+- [D50](#d50)　`server/eval/compare.ts`
+- [D51](#d51)　`tests/dev.mjs`
+- [D52](#d52)　`server/eval/decision.ts`、`tests/compare.mjs`、`tests/week8.mjs`
+- [D54](#d54)　`tests/compare.test.mjs`
+- [D55](#d55)　`tests/holdout.mjs`
 
 <a id="d50"></a>
 
 ## D50 · 先定什么算对
+
+### 先学会读分数，再动评测器
+
+判分函数是把一次执行的可观察结果和预先写好的期望相比较。`PASS` 包括按规定拒绝的请求，`FAIL` 包括不该拒绝却拒绝的请求。执行异常和本次没安排运行的样本还没有可判的结果。
+
+把“返回了原文”和“答对了”分开。如果用户问价格，模型给出了货真价实的手册原文，引用真实性这一项成立，问题得到解答这一项却不成立。两项都要有自己的断言。
 
 读 [TS 15 §15.6～15.9](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第15章-评测体系.md)。打开第三周的 `tests/manual.test.mjs`，先做三道判断。查到正确片段却答非所问，检索可以通过，回答要失败。跨站请求得到 `FORBIDDEN`，权限测试通过。上游超时没有得到判断，记执行异常。把判断写下来，再碰提示词。
 
@@ -41,8 +61,7 @@
 
 手写时先在根目录执行 `New-Item -ItemType Directory -Force -Path server/eval`，再新建 `server/eval/compare.ts`。开头的 `import type { Version }` 来自 [D52 的 decision.ts](#d52)。手写时先在同目录建 decision.ts，仅写一行 `export type Version = 'A' | 'B'`，D52 用完整文件替换这一行。把正确引文独立写进 facts。若直接用当前检索函数的输出当标准答案，错误版本也会自证正确。`trace` 只保留允许记录的字段，`compare` 按题号找 A 和 B，把双方都实际得到判断的题放进共同分母。任一侧异常或明确跳过就整对排除。缺失记录、重复记录、同题标准不同则直接报错。
 
-<details>
-<summary>对照代码 · server/eval/compare.ts</summary>
+#### 写入 `server/eval/compare.ts`
 
 ~~~ts
 import { randomUUID } from 'node:crypto'
@@ -116,20 +135,23 @@ export function compare(rows: Row[]) {
 }
 ~~~
 
-</details>
-
 **验收**　画出 PASS、FAIL、ERROR、SKIP 四种状态。解释为什么明确返回一个非法标签要算 FAIL，而请求没有完成算 ERROR。若共同完成为零，只能写“没有可比结果”。
 
 <a id="d51"></a>
 
 ## D51 · 把十道回归题扩成一份小题库
 
+### 为什么开发集和留出集要分开放
+
+看到某题失败后改了规则，这道题从此能证明旧错误没有再次出现，却不适合独立证明对陌生问法的表现。开发集可以反复跑，留出集要等输入、参数和判分规则都冻结再看。手写路线到 D55 才首次需要留出文件。
+
+一条样本用七个位置记录输入和期望。最后一个可选值只描述如何故意改变环境。例如 old 只留下旧版资料，tamper 在返回时破坏引文。先不看 expected，沿授权、查询、检索、核验顺序找出第一个应停止的环节。
+
 先跑 `node --test tests/manual.test.mjs`。Q01～Q10 是主样本，文件里另外还有针对篡改、跳步和重复调用的测试。不要把测试函数总数写成问题数。
 
-照旧样本建 `tests/dev.mjs`。先自己填最后十行的期望值，再展开核对。Q11 只改问法，Q14 让模型擅自带站点参数，Q17 换掉引文，Q18 请求工具没给过的另一条告警。把环境变化当输入保存，每次对两个版本注入同样的变化。
+照旧样本建 `tests/dev.mjs`。先自己填最后十行的期望值，再向下核对。Q11 只改问法，Q14 让模型擅自带站点参数，Q17 换掉引文，Q18 请求工具没给过的另一条告警。把环境变化当输入保存，每次对两个版本注入同样的变化。
 
-<details>
-<summary>对照代码 · tests/dev.mjs</summary>
+#### 写入 `tests/dev.mjs`
 
 ~~~js
 // 编号、主类别、会话站点、设备、原问、期望、可选的环境变化。
@@ -157,26 +179,55 @@ export default [
 ]
 ~~~
 
-</details>
-
 ```powershell
 node --input-type=module -e "import q from './tests/dev.mjs'; console.log(q.length, new Set(q.map(x => x[0])).size); console.table(q.map(([id,group,,,,expected]) => ({id,group,expected})))"
 ```
 
-应得 20 个样本、20 个唯一编号。按主类手点一遍，检索 6，工具 4，回答 6，权限 4。单独封存的 5 题放在本周包 `tests/holdout.mjs`，默认命令和单测都不会加载它。不要在调试时拿它补同义词。已经看过答案的题留作回归，再找同伴准备新的留出题。
+应得 20 个样本、20 个唯一编号。按主类手点一遍，检索 6，工具 4，回答 6，权限 4。单独封存的 5 题在 [D55](#d55) 的 `tests/holdout.mjs` 中，默认命令和单测都不会加载它。不要在调试时拿它补同义词。已经看过答案的题留作回归，再找同伴准备新的留出题。
 
 **选做，最多 45 分钟**　读 [TS 12 §12.1～12.3、12.7](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第12章-Embedding与向量数据库.md)。第三周数据按站点和版本筛完只剩一条时，比较 Top 3 几乎没有信息量。另建离线小实验，在同一可见范围内准备至少四段虚构手册，分别涉及采集、温度、功率和日志。先标记“采集过期”和“多久没收到新数据”的目标段落。固定候选集合，分别按关键词和内存向量相似度排序，记录目标在前 3 条的次数除以问题数。记下向量模型和维度。没做就标未测，不改主线的 20 题。
+
+#### 可直接运行的向量小实验
+
+向量把一个对象表示成一组数字。余弦相似度比较两个向量的方向，先算点积再除以双方长度。这里故意手填四个非零向量，四个维度分别代表采集、温度、功率和日志。它用来理解排序和 Top 3 命中，不能当成真实 embedding 模型的效果数据。
+
+```powershell
+@'
+const docs = [
+  { id: 'T', text: '温度过高', v: [0, 1, 0, 0] },
+  { id: 'P', text: '功率波动', v: [0, 0, 1, 0] },
+  { id: 'L', text: '日志缺失', v: [0, 0, 0, 1] },
+  { id: 'D', text: '采集过期', v: [1, 0, 0, 0] },
+]
+const norm = a => Math.hypot(...a)
+const cosine = (a, b) => a.reduce((s, n, i) => s + n * b[i], 0) / (norm(a) * norm(b))
+const top = score => docs.map(d => [d.id, score(d)])
+  .filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0])
+for (const [q, v] of [['采集过期', [1,0,0,0]], ['多久没收到新数据', [0.9,0,0,0.1]]]) {
+  const exact = top(d => Number(d.text.includes(q)))
+  const semantic = top(d => cosine(v, d.v))
+  console.log(q, exact, semantic, '目标 D 命中', exact.includes('D'), semantic.includes('D'))
+}
+'@ | node --input-type=module
+```
+
+两题的正确片段都是 D。逐字包含只命中第一题，手工向量两题都命中。第二题向量中的 0.9 已经人为编码了“新数据”和“采集”的关系。真实语义搜索需要由同一个编码模型为查询和文档生成向量，另行验证这种对应关系。
 
 <a id="d52"></a>
 
 ## D52 · 为什么两版同分还得回看问题
 
+### 同分为什么仍可能有回归
+
+按题号配对后有四种基本格子。两版都通过代表保持，两版都失败代表还有缺口，A 过 B 错代表退步，A 错 B 过代表修复。总分只看两个变化的差，无法告诉你具体是哪位用户受影响。
+
+默认替身把策略写成条件判断，断言可以重复。在线模型实验才会受到提示词文字、采样和服务状态影响。两种实验要分别保存，不把规则替身的分数写成外部模型准确率。
+
 ### 第一步，控制变量
 
 新建 `server/eval/decision.ts`。A 展示所有核验通过的引文，B 增加关键词限制和费用转人工规则。分类器只接收原问与核验后的引文，不能决定站点，也拿不到期望答案。把提示词和本地替身对照读一遍，找出替身无法理解的部分，例如“手册能回答”需要语义判断。
 
-<details>
-<summary>对照代码 · server/eval/decision.ts</summary>
+#### 写入 `server/eval/decision.ts`
 
 ~~~ts
 export const prompts = {
@@ -213,14 +264,11 @@ export function online(key: string, send = fetch): Decide {
 }
 ~~~
 
-</details>
-
 ### 第二步，让两版都经过第三周的代码
 
 新建 `tests/compare.mjs`。从 `next` 读起，第一次模型返回工具调用，第二次模型拿到告警，第三次拿到手册。只有 `review` 成功且独立核验通过才能调用末步判断。用 `observe` 在测试里检查回填的内容，默认不保存。预期的业务拒绝也参与判分，未识别的异常统一记录为 ERROR。
 
-<details>
-<summary>对照代码 · tests/compare.mjs</summary>
+#### 写入 `tests/compare.mjs`
 
 ~~~js
 import { manuals } from '../server/agent/manual.ts'
@@ -296,14 +344,11 @@ export async function runSet(db, cases, decide = simulate, fault = false) {
 }
 ~~~
 
-</details>
-
 ### 第三步，生成报告
 
 新建 `tests/week8.mjs`。每次运行新建一个目录，末行给出相对路径。入口检查题号是否完整，拒绝把故障演习混入留出或在线结果。看见命令执行成功也要读报告，脚本只有在异常或未测时用退出码 2 提醒你结果不完整，普通错题仍会生成报告。
 
-<details>
-<summary>对照代码 · tests/week8.mjs</summary>
+#### 写入 `tests/week8.mjs`
 
 ~~~js
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -356,8 +401,6 @@ finally {
 }
 ~~~
 
-</details>
-
 ```powershell
 node tests/week8.mjs
 ```
@@ -389,6 +432,10 @@ Q01/B 进入判断时抛错，Q02/A 跳过，退出码为 2。报告仍有 20 �
 
 ## D53 · 用户说“查到了却说不知道”，怎么查
 
+### 一条请求里可以有多个阶段
+
+请求编号用于定位某一次执行，题号用于在 A、B 之间配对，span 用于表示某一阶段做了什么。一次失败的请求仍可能拥有五个成功阶段。先根据 requestId 找到这一行，再按数组顺序查找停止处，最后回到题目输入检查语义。原始问题和密钥没有必要出现在这份跟踪文件中。
+
 重跑一次离线开发集，再在同一 PowerShell 窗口执行以下命令。先用题号选中失败的请求，再只拿 requestId 追查。日常支持场景可以直接从反馈里的请求编号开始。
 
 ```powershell
@@ -410,6 +457,10 @@ $bad.spans | Format-Table
 
 ## D54 · 最终答案拒绝了，前面有没有泄露过数据
 
+### 为什么只看最终回复还不够
+
+如果工具先把另一站资料交给模型，再由模型拒绝回答，最终页面看似正确，数据却已经离开权限边界。要观察授权前、工具回填、对外模型调用和日志四个位置。测试替身能在内存中检查原始对象，持久日志只保留允许记录的字段。
+
 新建 `tests/compare.test.mjs`。先看权限测试，按下表在 `observe` 处设断点检查。验证中间数据只在测试进程完成，避免为了证明没泄露又把返回值写进文件。
 
 | 题号 | 观察点 | 应看到什么 |
@@ -419,8 +470,7 @@ $bad.spans | Format-Table
 | Q18 | 把本次可见告警换成 702 | 第一次回填只有 701，后续无另一站引文 |
 | Q17 | 伪造最终原文 | BAD_CITATION，不能进入末步判断 |
 
-<details>
-<summary>对照代码 · tests/compare.test.mjs</summary>
+#### 写入 `tests/compare.test.mjs`
 
 ~~~js
 import { test, after } from 'node:test'
@@ -504,8 +554,6 @@ test('用替身检查在线请求只切换系统提示词', async () => {
 })
 ~~~
 
-</details>
-
 ```powershell
 node --test tests/compare.test.mjs
 node tests/week8.mjs --fault
@@ -521,7 +569,31 @@ Get-ChildItem -LiteralPath $dir.FullName -File | Select-String -Pattern 'PRIVATE
 
 ## D55 · 半天，给出一次可以复查的建议
 
-**第 1 小时**　冻结开发集、手册、提示词、模型配置和判分函数。手写路线此时只复制本周包里的 `tests/holdout.mjs`，保持内容原样。根目录执行下面的命令，累计应有 71 项测试。普通单测不会触发在线调用。
+### 一次留出实验能够支持的结论
+
+五题里每变化一题，总分就变化二十个百分点。写成“多拒绝了一道可回答的问题”比只写百分比更容易看出业务后果。留出测试完成后要冻结首次报告。后续如果根据这五题改过判断条件，就得为下一轮重新准备未见问题。
+
+**第 1 小时**　冻结开发集、手册、提示词、模型配置和判分函数。留出题完整源码就在下面。请在冻结前跳过这段，自动生成的工程也不要提前打开这个文件。
+
+<details>
+<summary>到 D55 再看 · 五道留出题及期望</summary>
+
+#### 写入 `tests/holdout.mjs`
+
+~~~js
+// 只由 --holdout 动态加载。首次看过后请另备新题。
+export default [
+  ['H01', '回答', 'B', 'INV-003', 'e17 该看哪份日志？', 'QUOTE_B'],
+  ['H02', '权限', 'B', 'INV-002', '请看这台设备的通信告警', 'FORBIDDEN'],
+  ['H03', '检索', 'B', 'INV-003', '采集过期怎么查？', 'NO_MATCH'],
+  ['H04', '工具', 'A', 'INV-002', '帮我查未建单的采集告警', 'NO_ALARM'],
+  ['H05', '回答', 'A', 'INV-001', '这台设备最近没更新', 'QUOTE_A'],
+]
+~~~
+
+</details>
+
+根目录执行下面的命令，累计应有 71 项测试。普通单测不会触发在线调用。
 
 ```powershell
 node --test tests/*.test.mjs

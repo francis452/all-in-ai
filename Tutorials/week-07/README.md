@@ -14,11 +14,36 @@
 | [D48](#d48) | 测量长列表与系统设计模拟面 | 留一张有口径的表，半天机动 |
 | [D49](#d49) | 休息 | 保留演示录像 |
 
-**起点**　沿用 Node 24、PowerShell。在[第六周包](../week-06/week-06.zip)解压后的项目根目录执行 `npm ci` 和 `node --test tests/*.test.mjs`，基线 59 项。赶面试可直接解压本周包，执行 `npm ci` 后从 [D44 启动页](#start7)开始，跳过所有创建、移动和写入样本的步骤。两种方式都无需模型密钥。
+首次运行只需要根依赖，浏览器自动化在 D47 单独安装。赶面试可先运行[D44](#start7)的完成版。
+
+**从 Markdown 接着写**　沿用[上周正文](../week-06/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 6 ./before-w7`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
+**从终端回到页面。** 先在上周目录执行 `node --test tests/*.test.mjs`，预期 59 项。第四周的确认发生在练习数据库里，页面读取的是由审批服务生成的结果快照。下文把快照内容和原问答页都给全，手写时无需从压缩包搬文件。
+
+### 本周文件怎么接起来
+
+按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+
+- [D43](#d43)　`shared/timeline.ts`、`tests/timeline.test.mjs`
+- [D44](#d44)　`tests/snapshot.mjs`、`server/fixtures/replay.json`、`server/api/replay.post.ts`、`app/ChatHome.vue`、`app/app.vue`、`app/pages/index.vue`、`app/pages/timeline.vue`
+- [D47](#d47)　`labs/browser/package.json`、`labs/browser/check.mjs`
 
 <a id="d43"></a>
 
 ## D43 · 如果第 4 条比第 3 条先到
+
+### 什么是“由事件重建页面”
+
+普通详情页拿到一个对象就能显示。执行时间线每次只拿到一小步，前端需要把上次状态和新事件合成新的状态。这样的函数常叫 reducer。它不发起网络请求，也不直接修改 DOM，所以可以用输入序列精准复现故障。
+
+| 字段 | 回答的问题 | 不能拿来替代 |
+|---|---|---|
+| run | 这属于哪次任务 | 登录身份 |
+| seq | 在这次任务中排第几 | 工单编号 |
+| done | 生产者是否发出终态 | 网络是否刚好断开 |
+| phase | 当前视图是接收中、暂停还是完成 | 后台审批状态 |
+
+例如已收到 1、2，下一条却是 4。去重只能说明它没出现过，无法证明 3 已经收到。把游标推进到 4 就会失去补齐 3 的机会。
 
 先看 [TS 20 §20.1～20.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md)，只带一个问题回来。用户看见的“查到告警 701”和模型下一轮需要的工具调用 ID 是否应共用一个数组？再翻 [TS 14 §14.2、14.6](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第14章-上下文工程与记忆系统.md)，画三列。
 
@@ -32,10 +57,9 @@
 
 假定当前任务为 a，连续收到 `a1 a2 a2 b3 a4`。如果只保存最大的序号，重连会说“我看到 4 了”，第 3 条就永远漏掉。今天约定同一任务从 1 连续递增，只有最后一条带 `done`。预期页面保留 1、2，状态为暂停，重连传 `after=2`。服务端重发 2、3、4，第二个 2 应被忽略。
 
-先在根目录执行 `New-Item -ItemType Directory -Force -Path shared`。用 `initial(run)` 创建初始状态，让 `advance(view, event)` 返回下一帧。把判断顺序写在纸上再展开。这里所有历史行都保留，所以行数恰好等于连续序号。以后裁剪历史，必须另存游标。
+先在根目录执行 `New-Item -ItemType Directory -Force -Path shared`。用 `initial(run)` 创建初始状态，让 `advance(view, event)` 返回下一帧。把判断顺序写在纸上再看实现。这里所有历史行都保留，所以行数恰好等于连续序号。以后裁剪历史，必须另存游标。
 
-<details>
-<summary>对照代码 · shared/timeline.ts</summary>
+#### 写入 `shared/timeline.ts`
 
 ~~~ts
 export type Site = 'A' | 'B'
@@ -86,12 +110,9 @@ export async function readLines(body: ReadableStream<Uint8Array>, receive: (e: S
 }
 ~~~
 
-</details>
-
 `readLines` 处理的是换行分隔的 JSON。网络块可能只包含半个汉字，也可能拼着三行。流式解码保留残缺字节，buffer 保留残行，只有收到换行才交给页面。连接结束仍有半行就报错，不能把断网画成成功。
 
-<details>
-<summary>对照代码 · tests/timeline.test.mjs</summary>
+#### 写入 `tests/timeline.test.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -144,8 +165,6 @@ test('流中撤权，后续行不能再进入页面', async () => {
 })
 ~~~
 
-</details>
-
 ```powershell
 node --test tests/timeline.test.mjs
 ```
@@ -156,12 +175,17 @@ node --test tests/timeline.test.mjs
 
 ## D44 · 把真实审批逻辑的结果送到浏览器
 
+### 从字节到可显示的一行
+
+HTTP 的一个数据块可能只有半个汉字，也可能有两行半 JSON。NDJSON 约定每个 JSON 后面有换行。TextDecoder 先拼回多字节字符，buffer 再保留没有换行的尾巴，完整一行才交给 JSON.parse。若最后半行被截断，不能显示“完成”。
+
+同一页面暂停后，已收到的行还在内存里，可以用连续位置续接。刷新后组件状态已经丢失，只能重新取得服务端快照、从零重放。用户尚未保存的草稿既没有发送给服务器，也没有持久化，因此不会恢复。
+
 ### 第一步，造出两个可核对的结局
 
 在 `tests/snapshot.mjs` 里复用内存库、脚本模型和第四周服务。每次都新建练习库，A 站通过，B 站驳回。先核对审批状态，再核对工单。查不到单也可能是尚未处理，单靠空结果无法证明已驳回。六条展示文案由脚本根据结果整理，浏览器只能读到回放。最终快照会先于动画显示，已经建单的事实不必等到第六行才告诉用户。
 
-<details>
-<summary>对照代码 · tests/snapshot.mjs</summary>
+#### 写入 `tests/snapshot.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -204,8 +228,6 @@ finally {
 }
 ~~~
 
-</details>
-
 ```powershell
 New-Item -ItemType Directory -Force -Path server/fixtures, app/pages
 node tests/snapshot.mjs --write
@@ -214,12 +236,44 @@ node tests/snapshot.mjs
 
 应见 `verified WO-701 null`。第二条 Node 命令重新跑一遍审批并比较 `server/fixtures/replay.json`。若结果变化，先查 SQL 和审批逻辑，别用 `--write` 直接覆盖预期。
 
+下方就是脚本应产生的完整文件。若手写学习，可直接保存后运行 `node tests/snapshot.mjs`。若已使用 --write，逐行比对即可。特别注意 order 是 JSON 的 null，不能写成字符串。
+
+#### 写入 `server/fixtures/replay.json`
+
+~~~json
+{
+  "A": {
+    "device": "INV-001",
+    "order": "WO-701",
+    "labels": [
+      "查询设备 INV-001",
+      "查到告警 701",
+      "引用 PV-A-v2-E17",
+      "采集数据过期，核对最近采集时间并交运维复核。",
+      "已提交人工复核",
+      "已创建 WO-701"
+    ]
+  },
+  "B": {
+    "device": "INV-003",
+    "order": null,
+    "labels": [
+      "查询设备 INV-003",
+      "查到告警 702",
+      "引用 PV-B-v2-E17",
+      "通信记录不完整，核对网关日志并交运维复核。",
+      "已提交人工复核",
+      "已驳回，未建单"
+    ]
+  }
+}
+~~~
+
 ### 第二步，明确重连协议
 
 新建下面的接口。`enter` 选择虚构身份，`status` 核对会话和工单，`feed` 只收任务号和连续位置，`revoke` 撤销。每 360 ms 放一行，重连特意多发上一行。这个延迟只为方便手动操作。浏览器从未向 `change` 发送第二次确认。
 
-<details>
-<summary>对照代码 · server/api/replay.post.ts</summary>
+#### 写入 `server/api/replay.post.ts`
 
 ~~~ts
 import { randomUUID } from 'node:crypto'
@@ -287,18 +341,214 @@ export default defineEventHandler(async (event) => {
 })
 ~~~
 
-</details>
-
 ### 第三步，把旧问答保留在首页
 
-从第六周手写时，先执行下面的移动命令一次，原组件内容不动。接着按顺序创建三个文件。先读 `play` 里的 `after` 和 `pause`，把切站的细节留到 D46。
+先把下面的旧问答页写进 `app/ChatHome.vue`。它与第一周末的组件内容相同，已有工程也可以复制原 `app/app.vue` 到这个新路径。**保留旧组件后再覆盖入口**，新入口只负责渲染匹配的路由。首页通过 import 把旧问答嵌回去，时间线拥有自己的挂载和卸载周期。
 
-```powershell
-Move-Item -LiteralPath app/app.vue -Destination app/ChatHome.vue
-```
+#### 写入 `app/ChatHome.vue`
 
-<details>
-<summary>对照代码 · app/app.vue</summary>
+~~~vue
+<script setup lang="ts">
+import { onBeforeUnmount, ref } from 'vue'
+import { cases } from '../shared/cases'
+import type { Answer, Input, Scenario } from '../shared/contract'
+
+const modes: Record<Scenario, string> = {
+  normal: '正常',
+  missing: '缺少复核字段',
+  wrongType: '布尔值变成字符串',
+  invalid: '无法解析的文本',
+  slow: '慢请求 · 2.2 秒',
+  timeout: '超时 · 4.8 秒',
+}
+const labels = { supported: '有依据', insufficient: '资料不足', blocked: '需要人工复核' }
+const hints: Record<string, string> = {
+  INVALID_INPUT: '设备编号或问题不符合要求。',
+  MOCK_ONLY: '真实模式请将实验场景切回正常。',
+  CONFIG_ERROR: '请检查服务端模式、模型名和密钥配置。',
+  INVALID_OUTPUT: '回答格式或证据不合要求，已拦截。',
+  PROVIDER_AUTH: '请检查服务端密钥、地域及模型授权。',
+  PROVIDER_ERROR: '模型服务异常，请检查服务端配置与网络。',
+  RATE_LIMIT: '触发调用频率限制，请稍后重试。',
+  MODEL_TIMEOUT: '模型服务响应超时。',
+}
+
+const deviceId = ref<Input['deviceId']>('M1')
+const question = ref<string>(cases[0].question)
+const scenario = ref<Scenario>('normal')
+const state = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
+const result = ref<Answer | null>(null)
+const error = ref('')
+const elapsed = ref(0)
+const submitted = ref('')
+let version = 0
+let current: AbortController | undefined
+
+onBeforeUnmount(invalidate)
+
+function invalidate() {
+  version++
+  current?.abort()
+  current = undefined
+  elapsed.value = 0
+  result.value = null
+  error.value = ''
+  submitted.value = ''
+  state.value = 'idle'
+}
+
+function choose(item: typeof cases[number]) {
+  invalidate()
+  deviceId.value = item.deviceId
+  question.value = item.question
+}
+
+async function ask() {
+  if (state.value === 'pending') return
+  invalidate()
+  const mine = version
+  const input: Input = { deviceId: deviceId.value, question: question.value.trim(), scenario: scenario.value }
+  if (!input.question) {
+    state.value = 'error'
+    error.value = '请先输入问题。'
+    return
+  }
+  submitted.value = input.deviceId + ' · ' + input.question
+  state.value = 'pending'
+  const start = performance.now()
+  const controller = new AbortController()
+  current = controller
+  const limit = input.scenario === 'timeout' ? 3000 : 18000
+  const timer = setTimeout(() => controller.abort(), limit)
+  try {
+    const answer = await $fetch<Answer>('/api/ai/chat', {
+      method: 'POST',
+      body: input,
+      signal: controller.signal,
+      retry: 0,
+    })
+    if (mine !== version) return
+    result.value = answer
+    state.value = 'success'
+  }
+  catch (cause) {
+    if (mine !== version) return
+    const failure = cause as { data?: { statusMessage?: string } }
+    const reason = failure?.data?.statusMessage ?? ''
+    error.value = controller.signal.aborted
+      ? '请求超时，问题已保留。'
+      : hints[reason] ?? '请求失败，请检查网络与服务。'
+    state.value = 'error'
+  }
+  finally {
+    clearTimeout(timer)
+    if (current === controller) current = undefined
+    if (mine === version) elapsed.value = Math.round(performance.now() - start)
+  }
+}
+
+function retryNormal() {
+  scenario.value = 'normal'
+  void ask()
+}
+</script>
+
+<template>
+  <main>
+    <header><b>OpsMind</b><span>A 站 · 设备告警复核</span></header>
+    <h1>核对告警与处理依据</h1>
+    <p class="intro">仅输入虚构资料。实验场景仅供模拟模式使用，真实调用可能计费。</p>
+    <div class="layout">
+      <form @submit.prevent="ask">
+        <div class="fields">
+          <label>设备编号
+            <select v-model="deviceId" @change="invalidate">
+              <option>M1</option>
+              <option>M2</option>
+            </select>
+          </label>
+          <label>实验场景
+            <select v-model="scenario" @change="invalidate">
+              <option v-for="(name, key) in modes" :key="key" :value="key">{{ name }}</option>
+            </select>
+          </label>
+        </div>
+        <label for="question">你的问题</label>
+        <textarea id="question" v-model="question" rows="3" maxlength="200" @input="invalidate" />
+        <button class="primary" :disabled="state === 'pending'">
+          {{ state === 'pending' ? '查询中…' : '提交问题' }}
+        </button>
+        <button v-if="state === 'pending'" type="button" @click="invalidate">停止等待</button>
+        <details>
+          <summary>选择练习题 · 10 题</summary>
+          <button v-for="item in cases" :key="item.id" class="case" type="button" @click="choose(item)">
+            {{ item.id }} · {{ item.question }}
+          </button>
+        </details>
+      </form>
+      <section aria-label="复核结果" aria-live="polite" :aria-busy="state === 'pending'">
+        <div class="row">
+          <b>复核结果</b>
+          <small v-if="state === 'success' || state === 'error' && submitted">{{ elapsed }} ms</small>
+        </div>
+        <p v-if="submitted" class="asked">{{ submitted }}</p>
+        <p v-if="state === 'idle'">提交后查看结论、原文和待核实事项。</p>
+        <p v-else-if="state === 'pending'">正在查询。修改输入可发起新的请求。</p>
+        <template v-else-if="state === 'error'">
+          <p role="alert">{{ error }}</p>
+          <button v-if="submitted" type="button" @click="retryNormal">以正常场景重试</button>
+        </template>
+        <template v-else-if="result">
+          <span class="badge">{{ result.mode === 'mock' ? '模拟回答' : '真实模型' }} · {{ labels[result.status] }}</span>
+          <h2>{{ result.conclusion }}</h2>
+          <h3>原始记录{{ result.evidenceId ? ' · ' + result.evidenceId : '' }}</h3>
+          <p>{{ result.evidence ?? '无可引用记录' }}</p>
+          <h3>待核实事项</h3>
+          <p>{{ result.needsReview ? result.reviewNote : '无' }}</p>
+        </template>
+      </section>
+    </div>
+  </main>
+</template>
+
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; color: #15363b; background: #f1f6f5; font: 16px/1.65 system-ui, sans-serif; }
+main { max-width: 1060px; margin: auto; padding: 32px 18px; }
+header, .row { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+header { padding-bottom: 15px; border-bottom: 1px solid #cadad7; }
+header b { color: #006657; font-size: 24px; }
+h1 { font-size: clamp(25px, 4vw, 34px); margin: 32px 0 4px; }
+.intro, small, .asked { color: #526d71; }
+.intro { margin: 0 0 24px; }
+.layout, .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.fields { grid-template-columns: 1fr 2fr; gap: 12px; }
+form, section { min-width: 0; padding: clamp(16px, 3vw, 26px); border: 1px solid #d4e2df; border-radius: 16px; background: white; }
+label, h3 { font-size: 15px; font-weight: 650; }
+h3 { border-top: 1px solid #dce8e5; padding-top: 14px; margin-bottom: 4px; }
+h3 + p { margin-top: 0; }
+p, h2 { overflow-wrap: anywhere; }
+textarea, select, button { color: inherit; background: white; font: 400 16px/1.5 system-ui, sans-serif; border-radius: 8px; padding: 10px; border: 1px solid #89a8a4; }
+textarea, select { width: 100%; display: block; margin: 7px 0 16px; }
+button, summary { cursor: pointer; }
+.primary { width: 100%; color: white; background: #006657; border-color: #006657; font-weight: 650; }
+button:disabled { opacity: .65; cursor: wait; }
+details { margin-top: 20px; }
+summary, h2 { color: #006657; }
+.case { display: block; width: 100%; margin-top: 8px; text-align: left; font-size: 14px; }
+button:hover:not(:disabled) { border-color: #006657; box-shadow: 0 0 0 1px #006657; }
+.badge { display: inline-block; background: #e1f4ed; color: #005647; border-radius: 6px; padding: 4px 9px; font-size: 14px; }
+h2 { font-size: 22px; margin-top: 8px; }
+[role="alert"] { color: #a12023; }
+:focus-visible { outline: 3px solid #207974; outline-offset: 3px; }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+@media (max-width: 420px) { .fields { grid-template-columns: 1fr; gap: 0; } }
+</style>
+~~~
+
+接下来从上到下写入口、首页和时间线。先读 play 里的 after 和 pause，切站细节留给 D46。
+
+#### 写入 `app/app.vue`
 
 ~~~vue
 <template>
@@ -306,10 +556,7 @@ Move-Item -LiteralPath app/app.vue -Destination app/ChatHome.vue
 </template>
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · app/pages/index.vue</summary>
+#### 写入 `app/pages/index.vue`
 
 ~~~vue
 <script setup lang="ts">
@@ -326,10 +573,7 @@ import ChatHome from '../ChatHome.vue'
 </template>
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · app/pages/timeline.vue</summary>
+#### 写入 `app/pages/timeline.vue`
 
 ~~~vue
 <script setup lang="ts">
@@ -503,8 +747,6 @@ textarea { display: block; width: 100%; box-sizing: border-box; padding: 10px; f
 </style>
 ~~~
 
-</details>
-
 <a id="start7"></a>
 
 ### 启动与手动验收
@@ -530,6 +772,10 @@ npm run dev -- --port 3107
 
 ## D45 · 查一下求职卡在了哪一轮
 
+### 先确定比较对象
+
+投递数、实际面试数、已经知道结果的面试数代表三种不同集合。假设参加技术面五次，其中两次晋级、一次结束、两次待反馈。已出结果的晋级率是 2/3。若按所有参加过的技术面计算是 2/5。这两个值回答不同问题。先写出分母再解释表现。
+
 只用自己的投递记录。按公司和岗位去重，同一岗位三次沟通只记一次。对最近已出结果的技术面，计算进入下一轮数除以已明确通过或淘汰的岗位数。待反馈单列，分母为零时填“待观察”。再对照面试笔记找两次以上被追问的同一问题。
 
 | 地点与岗位 | 已出结果 / 待反馈 | 下一轮 / 已出结果 | 固定税前月薪 | 预计入职日 | 下一步和日期 |
@@ -543,6 +789,12 @@ npm run dev -- --port 3107
 
 ## D46 · 切站后的最后一条 A 站消息
 
+### 切账号后，哪个请求还可以写界面
+
+假设 A 请求把一批消息解码到了内存，随后用户切 B。此时即使 TCP 连接已关闭，之前准备好的回调仍可能运行。清空可见内容只能解决当下。接下来还要让 A 的回调失去写权限。组件中的 version 保护本地回调，服务端 run 与票据保护数据来源。
+
+回放页把切换前的草稿直接丢弃，所以需要在界面上说明。真实系统如果要求保留草稿，还需要独立设计保存、过期和按账号隔离的规则，不能把所有人的草稿放进同一个缓存键。
+
 选 A，在刚出现第一行时输入“仅 A 可见”，马上选 B。等到回放结束，搜索 `WO-701`、`PV-A` 和 `INV-001`，都应消失。草稿应为空，当前证据是 `PV-B-v2-E17`，工单为“未建单”。然后撤销会话并刷新，不能自动恢复 B。
 
 顺着代码读一次竞争条件。`clearLocal` 先递增 version、取消流、清空快照和草稿，才开始异步请求。即使旧请求已经解析完一批行，回调仍会比较 `mine`。旧请求的 `finally` 也得比较，否则它会关掉新请求的加载状态。服务端按会话核对 run，每次发下一行前再次查撤权。只在前端过滤标签挡不住直接请求。
@@ -552,6 +804,12 @@ npm run dev -- --port 3107
 <a id="d47"></a>
 
 ## D47 · 把会反复出错的动作变成测试
+
+### 单元测试和浏览器测试的分工
+
+传两次相同事件给 advance，可以证明 reducer 去重。它无法证明路由切换时清理函数真的执行了。浏览器脚本才会点击按钮、断网、更新 Cookie、重新进入。断言检查用户可见结果，例如最终行数和旧草稿消失。测试脚本不应只断言某个内部函数被调用过。
+
+独立依赖的完整锁文件在[浏览器附录](../locks/browser.md)。自动生成工程时由工具一并写入。
 
 先在终端一停止开发服务，改用生产构建，排除热更新干扰。浏览器检查放在独立目录，根依赖保持不变。
 
@@ -565,19 +823,15 @@ $env:NITRO_PORT = '3107'
 node .output/server/index.mjs
 ```
 
-另开终端二，仍在项目根目录。手写时先执行 `New-Item -ItemType Directory -Force -Path labs/browser`，再创建下面两个文件。解压本周包时已附独立锁文件。
+另开终端二，仍在项目根目录。手写时先执行 `New-Item -ItemType Directory -Force -Path labs/browser`，再创建下面两个文件。由 Markdown 自动生成时已附独立锁文件。
 
-<details>
-<summary>对照代码 · labs/browser/package.json</summary>
+#### 写入 `labs/browser/package.json`
 
 ~~~json
 {"name":"opsmind-browser","private":true,"type":"module","dependencies":{"playwright-core":"1.66.1"}}
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · labs/browser/check.mjs</summary>
+#### 写入 `labs/browser/check.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -667,8 +921,6 @@ finally {
 }
 ~~~
 
-</details>
-
 ```powershell
 if (Test-Path -LiteralPath labs/browser/package-lock.json) {
   npm ci --prefix labs/browser --ignore-scripts
@@ -683,11 +935,66 @@ node labs/browser/check.mjs 3107
 
 读一次 `ctx.request` 的断言。它共用当前上下文的 Cookie，尝试传旧任务号应得 403，再用当前任务号撤销，让正在接收的页面自行发现失效。自测时去掉一个清空草稿的赋值，看哪一步会失败。
 
-**React 岗选做**　只移植时间线。把同一组 `StepEvent` 喂给 `useReducer(advance, run, initial)`，父组件用 run 作为 key。把订阅放进 `useEffect`，清理函数设置失效标记并中止读取。对照 Vue 的 `onBeforeUnmount`，重复挂载两次后仍应只有六行。没有明确岗位要求就把时间留给投递。
+### 选做 · 用 React 复用同一份状态转移
+
+这道练习单独放在 `labs/react`。它只比较组件生命周期，使用定时器模拟一组有重复消息的输入。先在工程根目录执行以下命令建立隔离目录。依赖不写入主项目，选做文件不计入周末验收。
+
+```powershell
+New-Item -ItemType Directory -Force -Path labs/react
+'{"private":true,"type":"module"}' | Set-Content -Encoding utf8 labs/react/package.json
+npm install --prefix labs/react --save-exact react@19.3.1 react-dom@19.3.1 esbuild@0.28.2
+```
+
+把这段完整组件保存为 `labs/react/main.jsx`。
+
+```jsx
+import React, { useEffect, useReducer, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { advance, initial } from '../../shared/timeline.ts'
+import samples from '../../server/fixtures/replay.json'
+
+function Rows({ run }) {
+  const [view, accept] = useReducer(advance, run, initial)
+  useEffect(() => {
+    const rows = samples[run].labels.map((label, i, list) => ({
+      run, seq: i + 1, label, done: i === list.length - 1,
+    }))
+    const queue = [rows[0], ...rows]
+    const timer = setInterval(() => {
+      accept(queue.shift())
+      if (!queue.length) clearInterval(timer)
+    }, 300)
+    return () => clearInterval(timer)
+  }, [run])
+  return <ol>{view.rows.map(row => <li key={row.seq}>{row.label}</li>)}</ol>
+}
+
+function App() {
+  const [site, setSite] = useState('A')
+  return <main>
+    {['A', 'B'].map(s => <button key={s} onClick={() => setSite(s)}>{s} 站</button>)}
+    <Rows key={site} run={site} />
+  </main>
+}
+createRoot(document.getElementById('root')).render(<App />)
+```
+
+编译并打开本地页面，工具会把 Vue 项目里独立的 TS 函数和 JSON 打进同一个文件。
+
+```powershell
+./labs/react/node_modules/.bin/esbuild.cmd labs/react/main.jsx --bundle --outfile=labs/react/demo.js
+'<!doctype html><meta charset="UTF-8"><div id="root"></div><script src="demo.js"></script>' | Set-Content -Encoding utf8 labs/react/index.html
+```
+
+打开 `labs/react/index.html`，A 播放中点 B。B 应只剩六行，最后一行是驳回。key 改变时旧组件卸载，effect 的清理函数停止定时器，新的 reducer 从空列表开始。再去掉 key 观察为何旧 run 会让 B 的消息被忽略，试完恢复。
 
 <a id="d48"></a>
 
 ## D48 · 半天，解释“页面卡”究竟测到了什么
+
+### “更快”必须带上代价
+
+`nextTick` 可以等到 Vue 完成这一轮 DOM 更新。它无法说明显示器已经画完，也不能测模型首字延迟。截取最近 60 行减少了更新量，却隐藏了前 2940 行。虚拟滚动还需要让用户滚动时重新访问这些被移出可视区的数据。因此下面测的是列表截断的收益，不能据此宣称已实现虚拟滚动。
 
 **第 1 小时**　在生产构建中展开“性能实验”，固定浏览器、视口和机器，预热一次。每组交替点五轮，抄下数字，排序取第三个作为中位数。检查 DOM 中的行数。测试脚本只取一次，不能直接当作中位数。
 
