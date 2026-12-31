@@ -2,7 +2,7 @@
 
 [周教程目录](./README.md) · [逐日任务](../ai-learning-roadmap-2027.md)
 
-按周进入正文，遇到问题再打开对应的 TS 选读。第 7 周起为后续课程提纲。
+按周进入正文，遇到问题再打开对应的 TS 选读。第 9 周起为后续课程提纲。
 
 <a id="ask"></a>
 
@@ -63,7 +63,7 @@ D31～32 用另一目录复现，按同一套样例完成建单，核对 701 只
 
 ## 第七周｜把执行过程做成可靠的前端交互
 
-[日历 D43～49](../ai-learning-roadmap-2027.md#week7) · [TS 14](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第14章-上下文工程与记忆系统.md) · [TS 20 §20.1～20.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md)
+[进入第七周](./week-07/README.md) · [断线续接](./week-07/README.md#d44) · [浏览器测试](./week-07/README.md#d47) · [日历 D43～49](../ai-learning-roadmap-2027.md#week7) · [TS 14](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第14章-上下文工程与记忆系统.md) · [TS 20 §20.1～20.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md)
 
 把用户可见时间线与送回模型的历史分开。按请求编号和事件序号去重，终态后到达的旧事件不覆盖结果。换账号后不能看到前一人的摘要和草稿。录一段中途断网、重新进入并核对工单状态的演示。只在目标职位明确需要时，用 React 重做这一个组件。
 
@@ -71,7 +71,7 @@ D31～32 用另一目录复现，按同一套样例完成建单，核对 701 只
 
 ## 第八周｜用同一组题比较改动
 
-[日历 D50～56](../ai-learning-roadmap-2027.md#week8) · [TS 15 §15.6～15.9](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第15章-评测体系.md)
+[进入第八周](./week-08/README.md) · [逐题比较](./week-08/README.md#d52) · [留出评测](./week-08/README.md#d55) · [日历 D50～56](../ai-learning-roadmap-2027.md#week8) · [TS 15 §15.6～15.9](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第15章-评测体系.md)
 
 先从 10 题扩到 20 题，另留 5 道新题做盲测。用 TypeScript 对照两个版本。固定样本、输入权限、判定标准和模型配置。先看两个版本都测过的题，再列新增失败、恢复通过、执行异常和未测。工具权限用确定性断言，回答是否有依据按原文复核。留出题在规则固定后单跑，不用来调提示词。讲清一次实际取舍，如减少无依据回答时多拒答了几道可答题。
 

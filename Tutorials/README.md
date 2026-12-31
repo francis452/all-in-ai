@@ -10,9 +10,13 @@
 | [第 4 周 · D22～28](./week-04/README.md) | 人工确认、版本冲突、事务回滚与断网重放 | [交互式工单审批与测试](./week-04/week-04.zip) |
 | [第 5 周 · D29～35](./week-05/README.md) | 本机生产构建、双会话确认、MCP 选修 | [交付检查与独立实验](./week-05/week-05.zip) |
 | [第 6 周 · D36～42](./week-06/README.md) | 事件循环、总超时、日报、游标和索引 | [请求预算与 SQL 实验](./week-06/week-06.zip) |
+| [第 7 周 · D43～49](./week-07/README.md) | 事件去重、断线续接、切站撤权和长列表 | [Vue 时间线与浏览器测试](./week-07/week-07.zip) |
+| [第 8 周 · D50～56](./week-08/README.md) | 逐题对照、异常归因、留出评测与日志检查 | [评测脚本与两套题集](./week-08/week-08.zip) |
 
-[第 7～13 周选读与验收提纲](./agent-track.md#ui) · [90 天逐日安排](../ai-learning-roadmap-2027.md) · [面试复盘](../ai-learning-roadmap-2027.md#review)
+[第 9～13 周选读与验收提纲](./agent-track.md#review) · [90 天逐日安排](../ai-learning-roadmap-2027.md) · [面试复盘](../ai-learning-roadmap-2027.md#review)
 
 **使用对照包**　Node.js 24、npm、PowerShell。解压到新的空目录，进入包含 package.json 的目录，执行 `npm ci` 和 `npm test`。第一周运行 `npm run dev`，第二周另外执行 `node tests/sql.mjs` 和 `node --test tests/agent.test.mjs`。第三、四周执行 `node --test tests/*.test.mjs` 跑累计测试，再分别运行 `node tests/week3.mjs` 和 `node tests/week4.mjs`。默认用脚本模型，无需密钥。
 
 第五、六周继续用 `node --test tests/*.test.mjs`。另见[本机部署](./week-05/README.md#d31)、[独立 PostgreSQL 双会话实验](./week-05/README.md#d32)和[第六周验收命令](./week-06/README.md#d41)。
+
+第七周按[启动与手动验收](./week-07/README.md#start7)打开时间线，浏览器测试的独立依赖见 [D47](./week-07/README.md#d47)。第八周运行 `node tests/week8.mjs` 生成离线报告，留出题等到 [D55](./week-08/README.md#d55) 再打开。
