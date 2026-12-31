@@ -553,4 +553,4 @@ node tests/week8.mjs --holdout
 
 ## D56 · 休息
 
-把已看过的留出样本标成回归题。下一周按[第九周日历](../../ai-learning-roadmap-2027.md#week9)和[面试复盘提纲](../agent-track.md#review)选一个最影响求职进展的问题。
+把已看过的留出样本标成回归题。下一周按[第九周教程](../week-09/README.md)和[求职复盘表](../../ai-learning-roadmap-2027.md#review)选一个最影响求职进展的问题。

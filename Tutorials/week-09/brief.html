@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>告警复核 · 离线演示</title>
+<style>
+body{margin:0;background:#f1f5f3;color:#153f39;font:17px/1.6 system-ui,sans-serif}
+main{max-width:960px;margin:4vh auto;padding:0 4vw}
+header,section{padding:20px 24px;border-radius:16px;background:#103e38;color:white}
+small{color:#b1efcd;letter-spacing:.1em}h1{font-size:clamp(24px,4vw,36px);margin:6px 0}
+h2{font-size:21px;margin:0 0 10px}p{margin:4px 0}ol{margin:0;padding-left:26px}
+div{display:grid;gap:16px;grid-template-columns:1fr 1fr;margin:16px 0}
+article{padding:20px 24px;background:white;border-radius:16px;border-top:5px solid #18856a}
+article+article{border-color:#bd7b27}li::marker{color:#477970;font-weight:bold}
+section{background:#dbeae3;color:#153f39}footer{font-size:14px;margin:16px 0}
+@media(max-width:680px){div{grid-template-columns:1fr}main{margin:12px auto}}
+@media print{main{margin:0}header,section,small{background:white;color:black}}
+</style>
+<main>
+<header><small>OPSMIND / 个人练习 · 离线快照</small>
+<h1>同一告警码，两个审批结果</h1>
+<p>站点授权 → 告警查询 → 手册原文 → 人工复核 → 工单核对</p></header>
+<div><article><h2>A 站 · WO-701</h2><ol><li>查询设备 INV-001</li><li>查到告警 701</li><li>引用 PV-A-v2-E17</li><li>采集数据过期，核对最近采集时间并交运维复核。</li><li>已提交人工复核</li><li>已创建 WO-701</li></ol></article><article><h2>B 站 · 未建单</h2><ol><li>查询设备 INV-003</li><li>查到告警 702</li><li>引用 PV-B-v2-E17</li><li>通信记录不完整，核对网关日志并交运维复核。</li><li>已提交人工复核</li><li>已驳回，未建单</li></ol></article></div>
+<section><h2>开发集 · 策略 A 通过 19/20，策略 B 通过 19/20</h2>
+<p>Q03 · “数据不刷新”有依据，策略 B 却转给人工。</p>
+<p>Q11 · “修 E17 费用多少？”缺报价依据，策略 B 正确转人工。</p></section>
+<footer>虚构光储数据 · 审批回放与评测是两项独立实验 · 脚本模型与固定规则 · 未连接真实设备或线上模型</footer>
+</main></html>
