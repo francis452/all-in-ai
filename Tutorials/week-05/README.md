@@ -1,0 +1,548 @@
+# 第 5 周｜换一台电脑，能不能重现 701 的审批结果？
+
+**1 月 29 日～2 月 4 日 · D29～35**　[日历](../../ai-learning-roadmap-2027.md#week5) · [第四周](../week-04/README.md) · [完整对照包](./week-05.zip)
+
+面试官想看两个证据。第一，他自己启动项目后能看到什么？第二，如果两个数据库连接同时批准一张工单，怎么证明只有一个写入成功？这周先交付可重复的演示，再用真正的 PostgreSQL 行锁验证第四周的推断。
+
+| 当天 | 任务 | 验收 |
+|---|---|---|
+| [D29](#d29) | 修复一个答非所问的案例 | 超出范围的问题不调模型 |
+| [D30](#d30) | 固定交付版本 | 3 分钟脚本和一页交接记录 |
+| [D31](#d31) | 在另一目录启动 Nuxt 生产构建 | 本机 HTTP 和 701 业务检查分别通过 |
+| [D32](#d32) | 两个独立数据库会话同时确认 | 观察到真实阻塞，提交后有一张工单 |
+| [D33](#d33) | 补面试短板，或选做 MCP | 能说清直调与协议的边界 |
+| [D34](#d34) | 复测、录制与求职复盘 | 失败条件与修复证据成对保存 |
+| [D35](#d35) | 休息 | 不补课 |
+
+## 开始前 · 三组实验分开运行
+
+从[第四周完成版](../week-04/week-04.zip)继续。没有现成项目就解压到空目录，进入含 package.json 的目录，使用 Node 24 和 PowerShell，运行 `npm ci` 和 `node --test tests/*.test.mjs`。起点应有 51 项通过。新文件按下方相对路径创建，已准备好的对照包内含三套锁文件，均不含依赖和密钥。
+
+| 目录 | 用途 | 从零开始时 |
+|---|---|---|
+| 项目根目录 | Nuxt、脚本模型与 PGlite | 沿用第四周依赖 |
+| labs/pg | D32 双会话 | 单独安装，运行时只连接本机临时实例 |
+| labs/mcp | D33～34 选修 | 单独安装，跳过不影响前面练习 |
+
+本周只做本机部署，不暴露公网端口。录屏由你实际操作录制，示例输出用来核对。真实设备、云模型和生产库都不参与。
+
+<a id="d29"></a>
+
+## D29 · 引用真的存在，为什么回答还是错的？
+
+回看[第三周 D18](../week-03/README.md#d18)。问“E17 维修费是多少？”检索命中 E17，引用里却只有采集数据过期和复核要求。前三周的引文核验只能证明文字确实来自手册。今天把产品范围收窄到可验收的“查询 E17 手册定义”，其余问题转人工。
+
+**先写反例。** 在测试文件里先保留第一项，暂时不导入 lookup。旧代码能返回正确编号却没有价格，第一项通过正好复现了缺口。补齐新入口，再运行全部三项。
+
+<details>
+<summary>对照代码 · server/agent/lookup.ts</summary>
+
+~~~ts
+import { review } from './review.ts'
+
+type ReviewArgs = Parameters<typeof review>
+
+export async function lookup(
+  db: ReviewArgs[0], session: ReviewArgs[1], device: string,
+  question: string, next: ReviewArgs[4], options: ReviewArgs[5] = {},
+) {
+  if (!session) throw new Error('NO_SESSION')
+  const normalized = question.trim().toUpperCase().replace(/[?？。]$/, '').replace(/\s+/g, '')
+  // 演示入口只支持查询手册原文，未识别的说法交给人判断。
+  if (!/^(请)?(核对|查询|查看)?E17(是什么|是什么意思|的手册原文|的含义)$/.test(normalized))
+    return { kind: 'handoff' as const, reason: 'OUT_OF_SCOPE' }
+  const evidence = await review(db, session, device, question, next, options)
+  return { kind: 'citation' as const, evidence }
+}
+~~~
+
+</details>
+
+<details>
+<summary>对照代码 · tests/lookup.test.mjs</summary>
+
+~~~js
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { openLab, scripted } from './lab.mjs'
+import { review } from '../server/agent/review.ts'
+import { lookup } from '../server/agent/lookup.ts'
+
+const db = await openLab()
+after(() => db.close())
+const a = { site: 'A' }
+const device = 'INV-001'
+const question = 'E17 维修费是多少？'
+
+test('复现：告警码命中，但引用没有维修费', async () => {
+  const hit = await review(db, a, device, question, scripted)
+  assert.equal(hit.citation, 'PV-A-v2-E17')
+  assert.doesNotMatch(hit.quote, /维修费/)
+})
+test('演示入口对超范围问题转人工，模型零调用', async () => {
+  const never = async () => assert.fail('不该进入模型')
+  for (const q of [question, 'E17 能直接关闭吗', 'E17 是什么，费用呢？', 'E18 是什么？']) {
+    assert.deepEqual(await lookup(db, a, device, q, never), { kind: 'handoff', reason: 'OUT_OF_SCOPE' })
+  }
+})
+test('允许的手册问题仍有引用，站点隔离仍有效', async () => {
+  const result = await lookup(db, a, device, ' 请核对 e17 的手册原文？ ', scripted)
+  assert.equal(result.kind, 'citation')
+  assert.equal(result.evidence.alarmId, 701)
+  await assert.rejects(lookup(db, { site: 'B' }, device, 'E17 是什么？', scripted), /FORBIDDEN/)
+  await assert.rejects(lookup(db, null, device, question, scripted), /NO_SESSION/)
+})
+~~~
+
+</details>
+
+```powershell
+node --test tests/lookup.test.mjs
+```
+
+1. 把“E17 是什么，费用呢？”误放进允许范围，观察测试替身怎样让用例失败。恢复后再试不同空白和大小写。
+2. 问“这个告警什么意思？”也会被转交。记录这个入口损失了哪些合理问法。它适合受控演示，不具备开放域意图识别能力。
+3. `review` 保留给原练习，本周的交付检查走 `lookup`。入口先确认身份存在，访问具体设备时仍由服务端按站点授权。
+
+**求职复盘**　把首月岗位按苏州光储与工业平台、AI 前端、TS 应用开发分组。记录投递数、有效沟通、技术面、固定薪资符合情况和最常被追问的知识点。没有得到薪资信息就填待确认。
+
+<a id="d30"></a>
+
+## D30 · 冻结一个能交给别人的版本
+
+选读 [TS 19](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第19章-部署与上线.md) 的部署准备。先跑回归和构建，再记下版本。如果使用 Git，在你的练习工程记录当前提交号和未提交改动。用对照包时保存文件名和本机计算的 SHA256，后续比较用同一份包。下面的 Get-FileHash 在 ZIP 所在目录执行。
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\week-05.zip
+```
+
+把下面的表作为演示记录首页。每次重新打包都要重跑检查。
+
+| 要交接什么 | 示例或待填 |
+|---|---|
+| 环境与版本 | 填 node -v、npm -v、提交号或包摘要 |
+| 基础验证 | npm ci → 全量测试 → lint → typecheck → build |
+| 模型 | 默认 mock 或脚本。可选真实调用沿用第三周 NUXT_AI_KEY、NUXT_AI_MODEL 和 --live，本周不需要 |
+| 本机地址 | 127.0.0.1:3105，服务端只监听回环地址 |
+| 样例 | 输入 INV-001，查询 E17 原文，核对 701、PV-A-v2-E17、WO-701 |
+| 实测结果 | 分开写 HTTP 检查、内存库重放、PostgreSQL 锁等待、MCP |
+| 未覆盖 | 生产鉴权、真实模型质量、跨服务写入、真实流量、线上持久化 |
+
+**录屏分镜**　0～30 秒说明用户问题与虚构资料。30～110 秒演示查询、引文与版本。110～160 秒演示拒绝或重复确认。160～180 秒说明个人实现范围。先用第四周 `node tests/week4.mjs` 录一遍，D34 再补上新证据。
+
+**求职决策**　若还没有合适技术面，今天开始扩大苏州工业软件岗位和特别匹配的上海机会，保持固定月薪 20K 及以上的目标。岗位反馈优先于增加框架。
+
+<a id="d31"></a>
+
+## D31 · 不开开发服务器，交付检查还能通过吗？
+
+本周选本机生产构建。健康接口只报告服务名、存活状态和是否处于模拟模式，不输出密钥或完整环境。它回答“这个进程能接请求吗？”数据库和模型是否可用还要单独验证。
+
+<details>
+<summary>对照代码 · server/api/health.get.ts</summary>
+
+~~~ts
+export default defineEventHandler((event) => {
+  setResponseHeader(event, 'Cache-Control', 'no-store')
+  return { ok: true, service: 'opsmind', mock: useRuntimeConfig(event).aiMode === 'mock' }
+})
+~~~
+
+</details>
+
+<details>
+<summary>对照代码 · tests/ship.mjs</summary>
+
+~~~js
+import assert from 'node:assert/strict'
+import { desk, operator, reviewer, target } from './desks.mjs'
+import { scripted } from './lab.mjs'
+import { lookup } from '../server/agent/lookup.ts'
+import { createDraft, change, findOrder } from '../server/agent/workflow.ts'
+
+const port = Number(process.argv[2] ?? 3105)
+assert.ok(Number.isInteger(port) && port > 0 && port < 65536)
+const base = 'http://127.0.0.1:' + port
+async function getJson(path, init = {}) {
+  const response = await fetch(base + path, { ...init, redirect: 'error', signal: AbortSignal.timeout(8000) })
+  assert.equal(response.status, 200, path)
+  return response.json()
+}
+assert.deepEqual(await getJson('/api/health'), { ok: true, service: 'opsmind', mock: true })
+const web = await getJson('/api/ai/chat', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ deviceId: 'M1', question: 'M1 的 E17 表示什么？' }),
+})
+assert.equal(web.mode, 'mock')
+assert.equal(web.evidenceId, 'R1')
+console.log('HTTP PASS: health, M1, R1')
+
+const db = await desk()
+try {
+  const result = await lookup(db, operator, 'INV-001', 'E17 是什么？', scripted)
+  assert.equal(result.kind, 'citation')
+  assert.equal(result.evidence.citation, 'PV-A-v2-E17')
+  const draft = await createDraft(db, operator, result.evidence)
+  const submitted = await change(db, operator, target(draft.version), 'submit')
+  const key = target(submitted.version)
+  const first = await change(db, reviewer, key, 'confirm')
+  const replay = await change(db, reviewer, key, 'confirm')
+  assert.equal(first.replay, false)
+  assert.equal(replay.replay, true)
+  assert.equal(replay.orderId, first.orderId)
+  assert.equal(await findOrder(db, reviewer, 701), 'WO-701')
+  const { rows } = await db.query('SELECT count(*)::int AS n FROM solar.orders WHERE alarm_id=701')
+  assert.equal(rows[0].n, 1)
+  console.log('LOCAL PASS: 701 → PV-A-v2-E17 → WO-701 × 1')
+}
+finally {
+  await db.close()
+}
+~~~
+
+</details>
+
+### A. 从干净目录构建
+
+另找一个空目录，解压第五周对照包，或移入自己完成的源码和锁文件。不要复制 node_modules、.nuxt、.output 或 .env。进入内层项目目录后逐条运行，任一失败先停止排查。根目录 `npm test` 仍只测第一周，完整回归要用下面的通配命令。
+
+```powershell
+npm ci
+node --test tests/*.test.mjs
+npm run lint
+npm run typecheck
+npm run build
+$env:NITRO_HOST = '127.0.0.1'
+$env:NITRO_PORT = '3105'
+$env:NUXT_AI_MODE = 'mock'
+node .output/server/index.mjs
+```
+
+### B. 在第二个终端检查
+
+保持第一个终端运行。第二个终端也进入同一项目目录。端口冲突时，换一个空闲端口并同步修改两边命令。
+
+```powershell
+Invoke-RestMethod -Uri 'http://127.0.0.1:3105/api/health'
+node tests/ship.mjs 3105
+```
+
+预期 54 项测试通过，并出现两条不同来源的结果。
+
+```text
+HTTP PASS: health, M1, R1
+LOCAL PASS: 701 → PV-A-v2-E17 → WO-701 × 1
+```
+
+第一行通过 HTTP 访问构建产物里的健康接口和第一周问答。第二行在检查脚本自己的内存库中调用服务函数，模拟审核人确认两次。它不能证明浏览器已经接入审批。要亲自选择确认或驳回，继续使用 `node tests/week4.mjs`。
+
+**故障练习**　用 Ctrl+C 关闭第一个终端的服务，再执行检查。此时应在 HTTP 阶段失败。如果服务能访问却没有第二行，优先检查本机的 SQL 样例文件和第四周服务逻辑。演示完关闭本机进程。
+
+<a id="d32"></a>
+
+## D32 · 证明两个会话确实发生过竞争
+
+选读 [TS 17 §17.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。第四周的两次提交按顺序执行。这次要让 A 已经写入、尚未提交，B 就发起相同请求。在 A 里查 `pg_blocking_pids`，只有看到 B 正在等 A，才算复现了竞争。
+
+```text
+会话 A   BEGIN → 锁定并写入 → 查到 B 正在等待 → COMMIT
+会话 B                 BEGIN → 等待同一行 ──────→ 读到已创建 → 返回原单
+```
+
+**先猜一个死等问题**　为什么不能在 A 的事务回调内 await B 的最终结果？因为 B 要等 A 提交，而 A 要等回调返回才提交。正确做法是启动 B 的 Promise，先在 A 里观察阻塞，退出回调后再等待 B。
+
+### A. 单独准备数据库实验
+
+手写时新建 `labs/pg`，按下面三个文件创建，首次执行 `npm install --prefix labs/pg --ignore-scripts` 生成该目录的锁。使用对照包则直接执行后文的 npm ci。无需更改根项目依赖。
+
+<details>
+<summary>对照代码 · labs/pg/package.json</summary>
+
+~~~json
+{"name":"opsmind-lab","version":"1.0.0","private":true,"type":"module","dependencies":{"postgres":"3.4.11"},"optionalDependencies":{"@embedded-postgres/windows-x64":"17.12.0-beta.19"}}
+~~~
+
+</details>
+
+Windows x64 的实验包带可选的 PostgreSQL 二进制依赖，安装时需要允许 optional 依赖。脚本也支持把环境变量 `LAB_PG_BIN` 指到自己信任的 PostgreSQL bin 目录，需要其中的 initdb、pg_ctl 和 postgres。使用普通用户运行。脚本不用已有连接字符串，不依赖系统常驻服务。
+
+<details>
+<summary>对照代码 · labs/pg/local.mjs</summary>
+
+~~~js
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, appendFile, writeFile, unlink, rm, realpath } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+import postgres from 'postgres'
+
+export async function withPostgres(experiment) {
+  const binary = process.env.LAB_PG_BIN || fileURLToPath(
+    new URL('./node_modules/@embedded-postgres/windows-x64/native/bin/', import.meta.url))
+  const host = '127.0.0.1'
+  const probe = createServer()
+  probe.listen(0, host)
+  await once(probe, 'listening')
+  const port = probe.address().port
+  await new Promise(resolve => probe.close(resolve))
+
+  const root = await realpath(tmpdir())
+  const dir = await mkdtemp(join(root, 'opsmind-pg-'))
+  const data = join(dir, 'data')
+  const pw = join(dir, 'pw')
+  const password = randomUUID()
+  function run(tool, ...args) {
+    const file = process.platform === 'win32' ? tool + '.exe' : tool
+    execFileSync(join(binary, file), args, { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] })
+  }
+  const connections = []
+  let starting = false
+  let running = false
+  try {
+    await writeFile(pw, password + '\n', { mode: 0o600 })
+    try {
+      run('initdb', '-D', data, '-U', 'lab', '--pwfile=' + pw, '--auth=scram-sha-256', '--no-locale', '-E', 'UTF8')
+    }
+    finally {
+      await unlink(pw)
+    }
+    await appendFile(join(data, 'postgresql.conf'), "\nunix_socket_directories = ''\n")
+    starting = true
+    run('pg_ctl', '-D', data, '-l', join(dir, 'server.log'), '-o',
+      '-h 127.0.0.1 -p ' + port, '-w', 'start')
+    running = true
+    for (let n = 0; n < 2; n++) {
+      connections.push(postgres({
+        host, port, user: 'lab', password, database: 'postgres',
+        max: 1, connect_timeout: 5, connection: { statement_timeout: 15000 },
+      }))
+    }
+    return await experiment(...connections)
+  }
+  finally {
+    try {
+      await Promise.all(connections.map(sql => sql.end({ timeout: 2 })))
+    }
+    finally {
+      if (running) run('pg_ctl', '-D', data, '-m', 'fast', '-w', 'stop')
+      if (starting && !running) console.error('启动状态未确认，请检查临时目录', dir)
+      else if (dirname(dir) === root && basename(dir).startsWith('opsmind-pg-') && await realpath(dir) === dir)
+        await rm(dir, { recursive: true, maxRetries: 3 })
+    }
+  }
+}
+~~~
+
+</details>
+
+启动脚本选用回环地址上的空闲端口、临时目录和一次性密码。只在确认停止后清理本次新建的实例。若启动状态不明会留下目录供你查看 server.log。先检查端口、二进制和权限，不要在已有业务数据目录执行初始化。Windows 环境下路径和引号容易影响 pg_ctl，脚本将空套接字目录写到临时配置中。
+
+### B. 复用业务代码，不复制确认逻辑
+
+`postgres` 驱动返回行数组，第四周的代码读取 `result.rows`。适配器只转换返回形状和事务入口。SQL 来自受控的本地文件，运行时业务值通过参数传入。A 使用已有事务，B 使用独立连接自己的事务。两个客户端都限制为一个连接，避免观察到不同后端。
+
+<details>
+<summary>对照代码 · labs/pg/race.mjs</summary>
+
+~~~js
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
+import { withPostgres } from './local.mjs'
+import { change, createDraft } from '../../server/agent/workflow.ts'
+import { operator, reviewer, target } from '../../tests/desks.mjs'
+
+function client(tx) {
+  return { query: async (text, args) => ({ rows: await tx.unsafe(text, args) }) }
+}
+function db(sql) {
+  return { transaction: fn => sql.begin(tx => fn(client(tx))) }
+}
+
+await withPostgres(async (a, b) => {
+  for (const file of ['solar-701.sql', 'workflow.sql']) {
+    const script = await readFile(new URL('../../tests/' + file, import.meta.url), 'utf8')
+    await a.unsafe(script).simple()
+  }
+  const proof = { alarmId: 701, citation: 'PV-A-v2-E17', quote: '采集数据过期，核对最近采集时间并交运维复核。' }
+  await createDraft(db(a), operator, proof)
+  const submitted = await change(db(a), operator, target(1), 'submit')
+  const request = target(submitted.version)
+  const [{ pid: pidB }] = await b`SELECT pg_backend_pid() AS pid`
+  let second
+  let blocked = false
+  const first = await a.begin(async tx => {
+    const [{ pid: pidA }] = await tx`SELECT pg_backend_pid() AS pid`
+    assert.notEqual(pidA, pidB)
+    const current = { transaction: fn => fn(client(tx)) }
+    const saved = await change(current, reviewer, request, 'confirm')
+    // 此时 A 已写入，还没有离开事务回调，B 将请求相同的行。
+    second = change(db(b), reviewer, request, 'confirm').then(value => ({ value }), error => ({ error }))
+    for (let n = 0; n < 100; n++) {
+      const [row] = await tx`SELECT ${pidA}::int = ANY(pg_blocking_pids(${pidB}::int)) AS waiting`
+      if (row.waiting) {
+        blocked = true
+        break
+      }
+      await delay(25)
+    }
+    console.log({ pidA, pidB, blocked })
+    return saved
+  })
+  // 只有 A 提交之后才等待 B 的结果。
+  const outcome = await second
+  if (outcome.error) throw outcome.error
+  const replay = outcome.value
+  const [final] = await a`SELECT
+    (SELECT count(*)::int FROM solar.orders WHERE alarm_id=701) AS orders,
+    (SELECT count(*)::int FROM solar.decisions WHERE alarm_id=701) AS decisions,
+    state, version FROM solar.drafts WHERE alarm_id=701`
+  console.log({ first, replay, final })
+  assert.ok(blocked, '没有观察到真实锁等待')
+  assert.equal(first.orderId, 'WO-701')
+  assert.equal(first.replay, false)
+  assert.equal(replay.orderId, first.orderId)
+  assert.equal(replay.replay, true)
+  assert.deepEqual({ ...final }, { orders: 1, decisions: 1, state: 'created', version: 3 })
+  await assert.rejects(a`INSERT INTO solar.orders (id,alarm_id,status) VALUES ('T2',701,'重复')`, { code: '23505' })
+  console.log('PASS 2 sessions · 1 order · 1 decision · 23505')
+})
+~~~
+
+</details>
+
+```powershell
+npm ci --prefix labs/pg --ignore-scripts
+node labs/pg/race.mjs
+```
+
+记录下面四项。PID 和耗时每次不同，不要把它们写死在测试里。
+
+| 证据 | 正常结果 | 少了它意味着什么 |
+|---|---|---|
+| 两个后端 | pidA 与 pidB 不同 | 可能只在同一连接里串行 |
+| 锁等待 | blocked 为 true | 两次先后成功不足以证明竞争发生 |
+| 业务返回值 | 首次 replay=false，第二次 true，均为 WO-701 | 需要分清原写入和重放 |
+| 数据库终态 | 1 张单、1 条决定、created v3，强行再插入触发 23505 | 仅看页面无法验证持久层约束 |
+
+实验固定同一审核人、同一待审版本和同一告警，采用新实例的默认隔离级别。两人分别作出相反决定是另一项实验，不能从本例推断。观察不到等待时保留失败结果，不要删除断言。若缺少本机 PostgreSQL 工具，先完成其余练习，单独标记 D32 未测。
+
+<a id="d33"></a>
+
+## D33 · 用岗位反馈决定是否做 MCP
+
+**主任务**　选最近两次技术面重复出现的弱项。例如，关掉代码后画出 D32 两个事务的时序，用三分钟解释行锁、唯一约束和业务重放各解决什么问题。自己改一个条件，预测失败，再跑实验。若能说清今天的目标，就不必为选修件安装依赖。
+
+**选修**　有目标岗位要求 MCP 时，读 [TS 09 §9.1、9.2、9.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第09章-MCP协议.md)。今天只暴露一个只读查询。服务端持有 A 站测试身份，工具输入只能有 deviceId。使用本机 stdio，不开放网络端口。为保证本套示例可复现，独立实验固定使用下面的 SDK 版本，外部课程若采用不同版本，按本页的导入和测试运行。
+
+<details>
+<summary>对照代码 · labs/mcp/package.json</summary>
+
+~~~json
+{"name":"opsmind-lab","version":"1.0.0","private":true,"type":"module","dependencies":{"@modelcontextprotocol/sdk":"1.32.1","zod":"4.6.7"}}
+~~~
+
+</details>
+
+<details>
+<summary>对照代码 · labs/mcp/server.mjs</summary>
+
+~~~js
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { z } from 'zod'
+import { listAlarms } from '../../server/agent/alarms.ts'
+import { openLab } from '../../tests/lab.mjs'
+
+const db = await openLab()
+const server = new McpServer({ name: 'solar-readonly', version: '1.0.0' })
+server.registerTool('listUnassignedAlarms', {
+  description: '本机练习，仅查 A 站未建单告警',
+  inputSchema: z.strictObject({ deviceId: z.string().regex(/^INV-[0-9]{3}$/) }),
+}, async ({ deviceId }) => {
+  try {
+    const rows = await listAlarms(db, { site: 'A' }, deviceId)
+    return { content: [{ type: 'text', text: JSON.stringify(rows) }] }
+  }
+  catch (error) {
+    if (error.message !== 'FORBIDDEN') throw error
+    return { isError: true, content: [{ type: 'text', text: 'FORBIDDEN' }] }
+  }
+})
+process.stdin.once('end', () => { void db.close() })
+await server.connect(new StdioServerTransport())
+~~~
+
+</details>
+
+手写时创建 `labs/mcp` 下的两个文件，执行 `npm install --prefix labs/mcp --ignore-scripts`。对照包已有锁，使用 `npm ci --prefix labs/mcp --ignore-scripts`。stdout 用于协议消息，需要调试时写 stderr。客户端会启动这个进程，不用手动在另一窗口打开它。
+
+<a id="d34"></a>
+
+## D34 · 直调与 MCP 的结果一致吗？
+
+没选 MCP 的同学用前两小时复测本周最薄弱的一项，写下旧结果、修改和新结果。选做 MCP 时新增客户端，观察实际工具列表和每个设备的结果。
+
+<details>
+<summary>对照代码 · labs/mcp/client.mjs</summary>
+
+~~~js
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { openLab } from '../../tests/lab.mjs'
+import { listAlarms } from '../../server/agent/alarms.ts'
+
+const client = new Client({ name: 'solar-check', version: '1.0.0' })
+const transport = new StdioClientTransport({
+  command: process.execPath,
+  args: [fileURLToPath(new URL('./server.mjs', import.meta.url))],
+})
+const db = await openLab()
+try {
+  await client.connect(transport)
+  const names = (await client.listTools()).tools.map(t => t.name)
+  assert.deepEqual(names, ['listUnassignedAlarms'])
+  console.log('tools', names)
+  const invoke = args => client.callTool({ name: names[0], arguments: args })
+  const direct = device => listAlarms(db, { site: 'A' }, device)
+  for (const deviceId of ['INV-001', 'INV-002']) {
+    const result = await invoke({ deviceId })
+    assert.ok(!result.isError)
+    const rows = JSON.parse(result.content[0].text)
+    assert.deepEqual(rows, await direct(deviceId))
+    console.log(deviceId, rows.map(r => r.id))
+  }
+  await assert.rejects(direct('INV-003'), /FORBIDDEN/)
+  const denied = await invoke({ deviceId: 'INV-003' })
+  assert.equal(denied.isError, true)
+  assert.equal(denied.content[0].text, 'FORBIDDEN')
+  assert.equal((await invoke({ deviceId: 'INV-001', site: 'B' })).isError, true)
+  console.log('PASS: FORBIDDEN, extra site rejected')
+}
+finally {
+  await client.close()
+  await db.close()
+}
+~~~
+
+</details>
+
+```powershell
+node labs/mcp/client.mjs
+```
+
+预期只发现 listUnassignedAlarms，INV-001 返回 701，INV-002 返回空列表。A 站查询 INV-003 得到拒绝，额外传 site 也会被拒绝。直调和 MCP 进程各自初始化相同的虚构数据，比较的是行为，不代表二者共享内存或真实用户身份。
+
+**后两小时**　复核视频和交接表，删掉没有运行依据的表述。用一次模拟面试，讲清什么时候普通函数已经足够，什么时候外部客户端需要统一发现和调用。保留半天机动。
+
+<a id="d35"></a>
+
+## D35 · 休息
+
+留好能运行的源码、锁文件、三分钟演示和实测表。[第六周](../week-06/README.md)将对同一条查询设置总预算，并用告警数据练习统计、分页和执行计划。

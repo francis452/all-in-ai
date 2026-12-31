@@ -2,7 +2,7 @@
 
 [周教程目录](./README.md) · [逐日任务](../ai-learning-roadmap-2027.md)
 
-按周进入正文，遇到问题再打开对应的 TS 选读。第 5 周起为后续课程提纲。
+按周进入正文，遇到问题再打开对应的 TS 选读。第 7 周起为后续课程提纲。
 
 <a id="ask"></a>
 
@@ -45,7 +45,7 @@
 
 ## 第五周｜交付可复现版本，按需接 MCP
 
-[日历 D29～35](../ai-learning-roadmap-2027.md#week5) · [TS 19](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第19章-部署与上线.md) · [TS 09 §9.1、9.2、9.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第09章-MCP协议.md)
+[进入第五周](./week-05/README.md) · [双会话确认](./week-05/README.md#d32) · [日历 D29～35](../ai-learning-roadmap-2027.md#week5) · [TS 19](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第19章-部署与上线.md) · [TS 09 §9.1、9.2、9.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第09章-MCP协议.md)
 
 D29～30 固定一份可用版本。README 写运行环境、安装命令、模拟入口、真实模式所需的变量名、演示问题、测试步骤和已知限制。3 分钟视频分配给业务问题 30 秒、工具与引用 80 秒、拒绝或恢复 50 秒、个人实现范围 20 秒。
 
@@ -55,7 +55,7 @@ D31～32 用另一目录复现，按同一套样例完成建单，核对 701 只
 
 ## 第六周｜补 Node 和数据库基础
 
-[日历 D36～42](../ai-learning-roadmap-2027.md#week6)
+[进入第六周](./week-06/README.md) · [总超时](./week-06/README.md#d37) · [索引对照](./week-06/README.md#d40) · [日历 D36～42](../ai-learning-roadmap-2027.md#week6)
 
 对同一接口复现慢模型、慢查询、客户端取消。用时间戳区分等待与 CPU 计算。SQL 按 SELECT、WHERE、JOIN、GROUP BY、排序、索引、事务的顺序练，每条查询先手算一组。对设备无告警、同一秒两条告警、已恢复但无工单各加一个样本。验收时关掉教程写出第二周的查询，解释索引选择和并发确认。
 

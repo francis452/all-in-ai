@@ -1,0 +1,512 @@
+# 第 6 周｜为什么一条告警查得慢，翻页时还少了一条？
+
+**2 月 5～11 日 · D36～42**　[日历](../../ai-learning-roadmap-2027.md#week6) · [第五周](../week-05/README.md) · [本周完整对照包](./week-06.zip)
+
+把自己放到一次值班交接里。有人说“查一次手册要等很久”，还有人说“日报上有两条告警，列表里却只翻到一条”。第一件事要分清主线程忙、模型慢和查询慢。第二件事要先对齐日期、统计口径与排序。你会在同一个项目里分开验证这两类问题。
+
+| 日期 | 动手实验 | 收工条件 |
+|---|---|---|
+| [D36](#d36) | 事件循环和 I/O | 从时间线指出阻塞发生在哪 |
+| [D37](#d37) | 总超时与主动取消 | 第一轮耗时要从后续预算扣掉 |
+| [D38](#d38) | 站点日报 | 零告警站点仍有行，跨日不重算 |
+| [D39](#d39) | 每站最新记录与游标翻页 | 同一秒的 705、704 一条都不少 |
+| [D40](#d40) | 三万行数据的查询计划 | 先证明结果一致，再比较代价 |
+| [D41](#d41) | 技术面复盘 | 一道题能讲清现象、证据和取舍 |
+| [D42](#d42) | 休息 | 不补课 |
+
+从第五周工程继续。独立学习时，解压[第五周对照包](../week-05/week-05.zip)，进入含根 package.json 的目录执行 `npm ci`。本周新增六个文件，不需要安装 labs 下的独立依赖。默认使用 Node 24、PowerShell、PGlite 内存库和脚本模型。先运行 `node --test tests/*.test.mjs`，确认上周 54 项通过。所有报表脚本每次新建练习库，互不污染。
+
+<a id="d36"></a>
+
+## D36 · 同时启动的事情，哪件先完成？
+
+先不运行代码。想象你在 Nuxt 接口中做了三件事，读本地文件、安排定时器、注册 Promise 回调。把“发起读取”和“读取回调开始执行”画成两个时刻。即使文件早就准备好，JavaScript 正在忙时回调仍要等。
+
+### 先预测，再看输出
+
+新增 `tests/event-loop.mjs`。脚本记录每个回调相对启动的毫秒值，还检查几段局部顺序。留意为什么没有写一张包含所有事件的固定答案表。
+
+<details>
+<summary>对照代码 · tests/event-loop.mjs</summary>
+
+~~~js
+import { readFile } from 'node:fs'
+import assert from 'node:assert/strict'
+import { performance } from 'node:perf_hooks'
+
+const start = performance.now()
+const order = []
+function mark(label) {
+  order.push(label)
+  console.log((performance.now() - start).toFixed(1), label)
+}
+mark('start')
+readFile(new URL('./solar-701.sql', import.meta.url), (err) => {
+  if (err) throw err
+  mark('io')
+  setTimeout(() => mark('io-timer'), 0)
+  setImmediate(() => mark('io-immediate'))
+  queueMicrotask(() => mark('io-micro'))
+  mark('io-end')
+})
+setTimeout(() => mark('top-timer'), 0)
+setImmediate(() => mark('top-immediate'))
+Promise.resolve().then(() => mark('top-micro'))
+if (process.argv.includes('--busy')) {
+  const until = performance.now() + 40
+  while (performance.now() < until) { /* 只为观察主线程阻塞 */ }
+}
+mark('sync-end')
+process.once('beforeExit', () => {
+  for (const group of [
+    ['start', 'sync-end', 'top-micro', 'io', 'io-end', 'io-micro', 'io-immediate', 'io-timer'],
+    ['top-micro', 'top-timer'], ['top-micro', 'top-immediate'],
+  ]) {
+    let previous = -1
+    for (const name of group) {
+      const index = order.indexOf(name)
+      assert.ok(index > previous, name)
+      previous = index
+    }
+  }
+  console.log('PASS: partial order')
+})
+~~~
+
+</details>
+
+```powershell
+node tests/event-loop.mjs
+node tests/event-loop.mjs --busy
+```
+
+| 比较项 | 怎样看 |
+|---|---|
+| start 到 sync-end | 加 --busy 后多出约 40 ms 的同步计算 |
+| sync-end 到 top-micro | 当前同步代码退出后才运行微任务 |
+| top-timer 与 top-immediate | 顶层先后可能变化，记录你本机的结果 |
+| io 到 io-end | 同一个读文件回调内部的同步部分 |
+| io-micro、io-immediate、io-timer | 在这次 I/O 回调里安排，观察微任务、检查阶段和下一次定时器 |
+
+定时器的 0 毫秒表示尽早调度，不能保证到点立即获得执行权。`--busy` 是教学用短忙循环，不要复制到业务接口。它故意把计时器和微任务一起推迟。若只把消耗 CPU 的循环包在 async 函数里，调用它的线程依然要做同样多的同步工作。
+
+**自己改一次**　把忙循环替换成 `await new Promise(resolve => setTimeout(resolve, 40))`，暂时去掉末尾的顺序断言再运行，因为你已经改变了实验条件。哪几行跑到了 sync-end 前面？恢复原文件。用 60 秒解释“耗时 40 ms”和“阻塞事件循环 40 ms”之间的差异。
+
+<a id="d37"></a>
+
+## D37 · 给整个请求一只钟
+
+回看[第三周 D16](../week-03/README.md#d16)。那里给每个步骤单独设了 15 秒上限。一次成功查询最多经历三次模型请求和两次工具调用。若每次都在 14 秒时返回，用户仍可能等约 70 秒。产品给的通常是端到端预算。
+
+### 1. 最外层开始计时
+
+在 `lookup` 外围加一层，不改第三周的模型客户端。调用方的信号交给外层 bounded，外层把自己的信号沿 lookup → review → measure 传递，最后交给支持取消的 fetch 或计时器。内层原有的单步限制仍然有效，先触发的限制先结束等待。
+
+<details>
+<summary>对照代码 · server/agent/budget.ts</summary>
+
+~~~ts
+import { bounded } from './deadline.ts'
+import { lookup } from './lookup.ts'
+
+type Args = Parameters<typeof lookup>
+export async function timedLookup(
+  db: Args[0], session: Args[1], device: string, question: string, next: Args[4],
+  budgetMs: number, options: Args[5] = {},
+) {
+  if (!Number.isSafeInteger(budgetMs) || budgetMs < 1 || budgetMs > 60000)
+    throw new Error('INVALID_BUDGET')
+  return bounded(signal => lookup(db, session, device, question, next, {
+    ...options, signal,
+  }), budgetMs, options.signal)
+}
+~~~
+
+</details>
+
+这里使用 `Parameters<typeof lookup>` 复用第五周的参数类型。预算限定为 1～60000 的整数毫秒，属于教学示例的输入限制。即使接口有总超时，事件循环被占满时，处理超时的回调也可能晚到。
+
+### 2. 在同一入口制造三类慢请求
+
+先读测试中传给 run 的 client 和 next。一个替换数据库查询，一个替换模型调用，调用方始终调用 timedLookup。慢查询用一个可手动释放的 Promise 模拟，避免真写一条慢 SQL。客户端取消使用外部 AbortController。
+
+<details>
+<summary>对照代码 · tests/budget.test.mjs</summary>
+
+~~~js
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { timedLookup } from '../server/agent/budget.ts'
+import { openLab, scripted } from './lab.mjs'
+
+const db = await openLab()
+after(() => db.close())
+const run = (client, next, ms, options) =>
+  timedLookup(client, { site: 'A' }, 'INV-001', 'E17 是什么？', next, ms, options)
+
+test('完整回答后解除上游监听', async () => {
+  const { signal } = new AbortController()
+  for (let n = 0; n < 3; n++) {
+    const result = await run(db, scripted, 5000, { signal })
+    assert.equal(result.evidence.alarmId, 701)
+    assert.equal(getEventListeners(signal, 'abort').length, 0)
+  }
+  await assert.rejects(run(db, scripted, 0), /INVALID_BUDGET/)
+})
+
+test('慢模型消耗总预算，合作式等待结束，不能进入下一工具', async () => {
+  const controller = new AbortController()
+  let active = 0
+  const spans = []
+  const slow = async (h, signal) => {
+    active++
+    try {
+      await delay(1000, null, { signal })
+      return scripted(h)
+    }
+    finally {
+      active--
+    }
+  }
+  await assert.rejects(run(db, slow, 30, { spans, signal: controller.signal }), /TIMEOUT/)
+  await delay(0)
+  assert.equal(active, 0)
+  assert.deepEqual(spans.map(s => s.stage), ['model'])
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0)
+})
+
+test('同一预算跨越第一轮和查询，不在第二轮重新计时', async () => {
+  let calls = 0
+  const spans = []
+  const slow = async (h, signal) => {
+    calls++
+    await delay(220, null, { signal })
+    return scripted(h)
+  }
+  await assert.rejects(run(db, slow, 350, { spans }), /TIMEOUT/)
+  await delay(0)
+  assert.equal(calls, 2)
+  assert.deepEqual(spans.map(s => s.stage), ['model', 'listUnassignedAlarms', 'model'])
+  console.table(spans)
+})
+
+test('模拟慢查询不接受 signal，返回后仍不能调用第二轮模型', async () => {
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  let started = false
+  let finished = false
+  let calls = 0
+  const slowDb = {
+    async query(sql, params) {
+      if (sql.includes('LEFT JOIN')) {
+        started = true
+        await gate
+        finished = true
+      }
+      return db.query(sql, params)
+    },
+  }
+  const task = run(slowDb, async h => { calls++; return scripted(h) }, 350)
+  try {
+    await assert.rejects(task, /TIMEOUT/)
+    assert.equal(started, true)
+    assert.equal(finished, false)
+  }
+  finally {
+    release()
+  }
+  await db.query('SELECT 1')
+  await delay(0)
+  assert.equal(finished, true)
+  assert.equal(calls, 1)
+})
+
+test('客户端主动取消与总超时可区分', async () => {
+  const user = new AbortController()
+  const slow = async (h, signal) => {
+    await delay(1000, null, { signal })
+    return scripted(h)
+  }
+  const task = run(db, slow, 5000, { signal: user.signal })
+  user.abort()
+  await assert.rejects(task, /CANCELLED/)
+  assert.equal(getEventListeners(user.signal, 'abort').length, 0)
+})
+~~~
+
+</details>
+
+```powershell
+node --test tests/budget.test.mjs
+```
+
+预期 5 项通过。把阶段表抄下来，先看哪个阶段失败，再看耗时。下面给的是实验参数，实际时间受机器负载影响。
+
+| 条件 | 期望 | 如何解释 |
+|---|---|---|
+| 正常执行 3 次 | 每次返回 701，外部信号监听数归零 | 避免后续请求保留历史监听 |
+| 模型等待 1000 ms，总预算 30 ms | TIMEOUT，下一工具没有启动 | 支持信号的等待已结束 |
+| 每轮模型约 220 ms，总预算 350 ms | 第二轮模型期间超时 | 首轮和查询已经耗掉一部分时间 |
+| 数据库等待一个不理会信号的闸门 | 调用方先结束，放行后底层才完成 | 结束等待不保证取消了数据库工作 |
+| 用户主动停止 | CANCELLED | 与服务超时分开提示和统计 |
+
+在第三个实验中，第一轮约 220 ms，查库若用 3 ms，第二轮开始时只剩约 127 ms。若每轮重置预算，220 ms 的第二轮也会通过。把 350 改到 1500 只改第三项，再思考为什么原来的“预期拒绝”断言失败。改回后重跑。机器负载很高导致第一轮就超时时，先单独执行文件，观察阶段表，不要把某一次的毫秒值写死。
+
+**面试题**　Promise.race 会停止落败的任务吗？举出本周慢查询的例子。然后回答“为什么写操作超时后需要先查业务结果”，用第四周的 WO-701 讲一次。真实数据库的取消能力还要按驱动和服务端配置另行验证。
+
+<a id="d38"></a>
+
+## D38 · 日报里有几条待复核告警？
+
+业务口径是北京时间的自然日。用户想看每个站点、每天的告警总数、未建单数量，以及其中仍需复核的数量。三个数字可能不同。先看六条数据，手算后再启动数据库。
+
+| 编号 | 站点 | 北京时间 | 状态 | 有工单 |
+|---|---|---|---|---|
+| 701 | A | 1 月 9 日 10:00 | 待复核 | 否 |
+| 702 | B | 1 月 9 日 10:05 | 待复核 | 否 |
+| 703 | A | 1 月 9 日 23:59:59 | 已恢复 | 否 |
+| 704 | A | 1 月 10 日 00:00 | 待复核 | 否 |
+| 705 | A | 1 月 10 日 00:00 | 待复核 | 是 |
+| 706 | B | 1 月 10 日 01:00 | 待复核 | 否 |
+
+C 站有一台新设备，尚未出现告警。新增 `tests/report.sql`。701、702 来自第二周。703、704 故意用 UTC 写入，验证午夜边界。705 仍是“待复核”但已有工单，不能重复计入待建单任务。
+
+<details>
+<summary>对照代码 · tests/report.sql</summary>
+
+~~~sql
+-- 仅追加到新建的内存练习库。701、702 来自第二周。
+INSERT INTO solar.devices(id,site,model,manual_version) VALUES
+  ('INV-004','C','PV-C','v1');
+INSERT INTO solar.alarms(id,device_id,occurred_at,code,status) VALUES
+  (703,'INV-001','2027-01-09 15:59:59+00','E18','已恢复'),
+  (704,'INV-001','2027-01-09 16:00:00+00','E17','待复核'),
+  (705,'INV-002','2027-01-10 00:00:00+08','E17','待复核'),
+  (706,'INV-003','2027-01-10 01:00:00+08','E18','待复核');
+INSERT INTO solar.orders(id,alarm_id,status) VALUES ('T-705',705,'待处理');
+~~~
+
+</details>
+
+### 先画结果的粒度
+
+最终一行代表一个站点的一天。先让设备与两天做 CROSS JOIN，再 LEFT JOIN 当天的告警，最后汇总到站点。即使 C 站一条告警也没有，它仍有两条占位行。因此 COUNT(*) 会多算，COUNT(a.id) 会跳过 NULL。
+
+- **总数**计数真实告警 ID。
+- **未建单**额外要求右侧工单编号为空。
+- **待复核且未建单**再增加告警状态约束。FILTER 只改变当前计数，不会删掉同一组里供其他列使用的行。
+
+时间区间使用“当天零点及以后、次日零点之前”。把日期边界按 Asia/Shanghai 转成时刻后，再与 occurred_at 比较。这样午夜只属于一个自然日。不要把右表日期过滤移到 WHERE，否则没有匹配的 C 站会消失。
+
+### 写第一条报表
+
+下面是 D38～39 共用文件。今天先写到 finally 为止，直接运行不带参数的命令。两个练习都完成后保留完整文件。
+
+<details>
+<summary>对照代码 · tests/reports.mjs</summary>
+
+~~~js
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { openLab } from './lab.mjs'
+
+const db = await openLab()
+try {
+  await db.exec(await readFile(new URL('./report.sql', import.meta.url), 'utf8'))
+  const daily = await db.query(`
+    WITH days(day) AS (VALUES (DATE '2027-01-09'),(DATE '2027-01-10'))
+    SELECT d.site, to_char(days.day,'YYYY-MM-DD') AS day,
+      count(a.id)::int AS total,
+      count(a.id) FILTER (WHERE o.id IS NULL)::int AS unassigned,
+      count(a.id) FILTER (WHERE o.id IS NULL AND a.status='待复核')::int AS pending
+    FROM solar.devices d CROSS JOIN days
+    LEFT JOIN solar.alarms a ON a.device_id=d.id
+      AND a.occurred_at >= (days.day::timestamp AT TIME ZONE 'Asia/Shanghai')
+      AND a.occurred_at < ((days.day+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
+    LEFT JOIN solar.orders o ON o.alarm_id=a.id
+    GROUP BY d.site,days.day ORDER BY d.site,days.day`)
+  console.table(daily.rows)
+  assert.deepEqual(daily.rows.map(r => [r.site, r.day.slice(8), r.total, r.unassigned, r.pending]), [
+    ['A', '09', 2, 2, 1], ['A', '10', 2, 1, 1],
+    ['B', '09', 1, 1, 1], ['B', '10', 1, 1, 1],
+    ['C', '09', 0, 0, 0], ['C', '10', 0, 0, 0],
+  ])
+  if (process.argv.includes('--latest')) await latestAndPage(db)
+}
+finally {
+  await db.close()
+}
+
+async function latestAndPage(db) {
+  const latest = await db.query(`
+    WITH ranked AS (
+      SELECT d.site,a.id,
+        row_number() OVER (PARTITION BY d.site ORDER BY a.occurred_at DESC,a.id DESC) AS rn
+      FROM solar.devices d JOIN solar.alarms a ON a.device_id=d.id
+    )
+    SELECT s.site,r.id FROM (SELECT DISTINCT site FROM solar.devices) s
+    LEFT JOIN ranked r ON s.site=r.site AND r.rn=1 ORDER BY s.site`)
+  console.table(latest.rows)
+  assert.deepEqual(latest.rows.map(r => r.id), [705, 706, null])
+
+  // 保留 PostgreSQL 时间文本的精度，下一页原样传回。
+  const page = async cursor => (await db.query(`
+    SELECT a.id,a.occurred_at::text AS ts
+    FROM solar.alarms a JOIN solar.devices d ON d.id=a.device_id
+    WHERE d.site=$1 AND ($2::timestamptz IS NULL
+      OR (a.occurred_at,a.id) < ($2::timestamptz,$3::int))
+    ORDER BY a.occurred_at DESC,a.id DESC LIMIT 1`,
+  ['A', cursor?.ts ?? null, cursor?.id ?? null])).rows
+  const ids = []
+  let cursor
+  for (let n = 0; n < 6; n++) {
+    const [row] = await page(cursor)
+    if (!row) break
+    ids.push(row.id)
+    cursor = row
+  }
+  console.log('A 站逐页', ids)
+  assert.deepEqual(ids, [705, 704, 703, 701])
+}
+~~~
+
+</details>
+
+```powershell
+node tests/reports.mjs
+```
+
+检查 A 站 9 日应为 2、2、1，10 日为 2、1、1。B 站两天都是 1、1、1。C 站两天都是 0、0、0。三站两天的 total 加起来正好是 6。若把 COUNT(a.id) 改成 COUNT(*)，哪个站先暴露错误？恢复后再试把上界改成小于等于，找出重复计算的告警。
+
+**面试练习**　为什么可以直接连工单表再数告警？本练习的 alarm_id 有唯一约束。业务若改成每条告警允许多张工单，直接连接可能把告警重复计数。试写先按 alarm_id 聚合或用 EXISTS 的方案。报表是本地全站练习，实际用户查询要先限定可见站点。
+
+<a id="d39"></a>
+
+## D39 · 按时间排序后，为什么还会漏掉 704？
+
+看昨天的 704、705。它们来自不同设备，时间完全相同。若业务只要求找最新一条，数据库无法凭时间判断应返回哪一条。今天约定同一时刻先取更大的告警编号。这是展示规则，不能据此推断设备事件的真实先后。
+
+### 1. 每站取一条
+
+在 `latestAndPage` 中找到 ROW_NUMBER。PARTITION BY site 让每个站点从 1 重新编号，ORDER BY 同时指定时间和编号。之后从完整站点列表左连接 rn=1 的那一条。预期 A 站 705、B 站 706、C 站 null。
+
+### 2. 每页只取一条，把错误放大
+
+| 请求 | 上一页游标 | 本页 |
+|---|---|---|
+| 第 1 页 | 无 | 705 |
+| 第 2 页 | 零点、705 | 704 |
+| 第 3 页 | 零点、704 | 703 |
+| 第 4 页 | 前一天 23:59:59、703 | 701 |
+
+降序下，下一页取更小的二元组。`(occurred_at,id) < (上一时刻,上一编号)` 等价于“时间更早，或时间相同且编号更小”。游标用数据库返回的带时区文本保留精度。真实服务还应校验筛选条件、身份与游标绑定。
+
+```powershell
+node tests/reports.mjs --latest
+```
+
+预期最后一行是 A 站逐页 705、704、703、701。临时把二元比较改为只比较时间，保留参数数量时可写 `a.occurred_at < $2::timestamptz AND $3::int IS NOT NULL`。第二页会直接跳到 703。恢复代码后复测。稳定排序解决同值歧义，跨页期间更新数据仍可能改变结果集，不能把它当作跨请求快照。
+
+<a id="d40"></a>
+
+## D40 · 先看扫描了多少，再谈快了多少
+
+如果只有六行数据，数据库顺序读完很合理。今天建一张独立临时表，生成 30000 行，平均分到 100 台设备。目标是拿到 INV-001 最近五个编号。先预测答案。设备编号来自 n 除以 100 的余数，因此每隔 100 行会遇到同一台设备。
+
+<details>
+<summary>对照代码 · tests/plan.mjs</summary>
+
+~~~js
+import assert from 'node:assert/strict'
+import { openLab } from './lab.mjs'
+
+const db = await openLab()
+try {
+  await db.exec(`
+    CREATE TEMP TABLE bench AS
+    SELECT n AS id, 'INV-' || lpad((n % 100 + 1)::text,3,'0') AS device_id,
+      TIMESTAMPTZ '2027-01-01 00:00:00+08' + n * INTERVAL '1 minute' AS occurred_at
+    FROM generate_series(1,30000) n;
+    ANALYZE bench;`)
+  const query = `SELECT id FROM bench WHERE device_id=$1
+    ORDER BY occurred_at DESC,id DESC LIMIT 5`
+  const run = async (label) => {
+    const args = ['INV-001']
+    const plan = await db.query('EXPLAIN (ANALYZE, BUFFERS) ' + query, args)
+    console.log(label, plan.rows.map(r => r['QUERY PLAN']).join('\n'))
+    return (await db.query(query, args)).rows.map(r => r.id)
+  }
+  const before = await run('before')
+  await db.exec('CREATE INDEX bench_recent ON bench(device_id,occurred_at DESC,id DESC); ANALYZE bench;')
+  const after = await run('after')
+  assert.deepEqual(after, before)
+  assert.deepEqual(after, [30000, 29900, 29800, 29700, 29600])
+  console.log('same top five', after)
+}
+finally {
+  await db.close()
+}
+~~~
+
+</details>
+
+```powershell
+node tests/plan.mjs
+```
+
+先检查前后结果相同，且都是 30000、29900、29800、29700、29600。然后读执行计划，按由内向外的顺序找四个证据。
+
+| 证据 | 加索引前填什么 | 加索引后填什么 |
+|---|---|---|
+| 访问路径 | 找 Seq Scan 或实际节点 | 找 Index Scan、Index Only Scan 或实际节点 |
+| 排序 | 是否有 Sort 或 top-N | 能否沿索引顺序直接取前五条 |
+| 实际工作量 | 实际行数、过滤掉的行数和缓冲页 | 取到五行前访问了哪些页，有无回表 |
+| 结果与时间 | 记录编号、执行时间 | 再核对编号、执行时间 |
+
+复合索引先放等值过滤列 device_id，再放与排序一致的时间和编号。这样能定位到单台设备的一段有序记录。出现 Index Only Scan 时仍要看 Heap Fetches，计划名称不能证明完全没有回表。ANALYZE 更新规划统计信息；EXPLAIN ANALYZE 会真的运行语句，这里只分析 SELECT。
+
+把 30000 改为 300 做对照时，也要把硬编码的前五项断言临时改为 `[300, 200, 100]`。小表仍可能使用顺序扫描。不要强制关闭顺序扫描来制造漂亮数字。最后恢复三万行版本。PGlite 本机单次结果受缓存、初始化和机器负载影响，不能直接宣称线上提速倍数。
+
+**面试练习**　如果查询改成“所有设备最近五条”，当前索引第一列还是合适的吗？说明查询形状、索引维护成本和写入开销之间的权衡。
+
+<a id="d41"></a>
+
+## D41 · 关掉教程，做一次 30 分钟技术面
+
+**第 1 小时**　用前半小时作答，后半小时对照实际代码。没有真实面试时按这份题单自测。
+
+| 时间 | 问题 | 能检验回答的地方 |
+|---|---|---|
+| 0～5 分钟 | 主线程忙 40 ms，为什么异步回调也晚了？ | D36 两份时间线 |
+| 5～12 分钟 | 为什么每轮 220 ms 仍会触发 350 ms 超时？ | D37 阶段耗时 |
+| 12～20 分钟 | 手写按站点查未建单告警，再保留零告警站点 | D38 的外连接和两种 COUNT |
+| 20～25 分钟 | 解释为什么第二页少了 704 | D39 的二元游标 |
+| 25～30 分钟 | 并发确认为什么只创建一次？如何证明？ | 第五周两个 PID、锁等待与最终行数 |
+
+**第 2 小时**　选一个最薄弱的点，先制造失败，写一条能抓到它的断言，再修复。保留最小复现、失败输出和修复后结果。若本周面试有相同追问，优先用真实问题替换题单。
+
+**第 3 小时**　在新目录解压[第六周对照包](./week-06.zip)，进入内层目录。先做完整验证，再单独检查命令行实验。后面四个脚本不计入自动测试总数。
+
+```powershell
+npm ci
+node --test tests/*.test.mjs
+node tests/event-loop.mjs
+node tests/event-loop.mjs --busy
+node tests/reports.mjs --latest
+node tests/plan.mjs
+npm run lint
+npm run typecheck
+npm run build
+```
+
+累计预期 59 项通过。若要复测第五周的独立 PostgreSQL 或 MCP，请按[第五周](../week-05/README.md#d32)安装相应子目录依赖。根项目安装不会自动启动这些进程。
+
+**第 4 小时**　复盘进入下一轮的实际障碍。用“问题怎么复现、哪一步最先失败、改了什么、哪些条件仍未验证”整理一条面试回答。用测量替代“应该更快”，保留后半天机动。
+
+<a id="d42"></a>
+
+## D42 · 休息
+
+保留一份时序图、一份六行日报、一张执行计划对照表。下一周依据[前端交互安排](../../ai-learning-roadmap-2027.md#week7)，把执行轨迹、取消和账号切换行为带回 Vue 页面。
