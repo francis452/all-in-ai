@@ -1,6 +1,6 @@
 # TypeScript Agent 周教程
 
-每天做一个可观察的实验，保留一次失败和修复记录。按周连续使用同一个[练习工程](../projects/opsmind/)，对照包供独立复现。选读材料来自 [TypeScript AI 开发课程](https://github.com/hqxczjx/ai-dev-course-ts)，各周已标明具体小节。
+每天做一个可观察的实验，保留一次失败和修复记录。从空目录手写，或从已有的[练习工程](../projects/opsmind/)开始，按周在同一份代码上继续。对照包供独立复现。选读材料来自 [TypeScript AI 开发课程](https://github.com/hqxczjx/ai-dev-course-ts)，各周已标明具体小节。
 
 ## 怎样只用 Markdown 搭建工程
 
@@ -82,6 +82,23 @@ console.log('已生成', root, '。进入该目录运行', files.has('package-lo
 
 </details>
 
+## 从 13 周正文重建最终版
+
+已完成第一、二周练习的读者可以先按周往下学。想查看整条链路时，另开 PowerShell 7，从仓库根目录生成最终版。保留上面的周目录和全部[根依赖](./locks/database.md)、[PostgreSQL](./locks/pg.md)、[MCP](./locks/mcp.md)、[浏览器](./locks/browser.md)锁文件附录时，共得到 90 个文件。后三个实验各自在子目录安装依赖，根目录的验收不需要它们。
+
+```powershell
+node Tutorials/from-markdown.mjs 13 ./opsmind-final
+if ($LASTEXITCODE -ne 0) { throw '创建失败，请检查教程路径或换一个新目录名' }
+Set-Location ./opsmind-final
+npm ci
+if ($LASTEXITCODE -ne 0) { throw '安装失败，请核对 Node 24、锁文件和网络' }
+node tests/restore.mjs
+if ($LASTEXITCODE -ne 0) { throw '恢复中断，先定位第一条失败记录' }
+node tests/recap.mjs 2027-03-31
+```
+
+先确认 `tests 88`、`pass 88` 和 `verified WO-701 null`，再打开本轮 `RESTORE PASS` 后面的目录，双击 `brief.html`。想看动态页面，在同一工程运行 `npm run dev -- --port 3107`，打开 [问答首页](http://127.0.0.1:3107/) 或 [审批时间线](http://127.0.0.1:3107/timeline)。这条路径使用虚构样本和本地模拟，不需要模型密钥。
+
 ## 先选一条学习路线
 
 - **从头手写**　按[第一周 D01](./week-01/README.md#d01)从空目录开始，按天修改同一份代码。单练某周时，可生成上一周的完成版作为起点。本周包是完成版，另放一个目录作对照。
@@ -98,7 +115,7 @@ node --test tests/*.test.mjs
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 根测试累计用例 | 15 | 24 | 44 | 51 | 54 | 59 | 64 | 71 | 75 | 85 | 88 | 88 | 88 |
 
-`npm test` 始终只跑第一周问答文件。上表按原始对照包、关闭第十周答题模式的结果统计。命令行演示、HTTP 探针、浏览器、独立 PostgreSQL 和 MCP 有各自的验证入口。在线模型练习需自行配置，仅在明确选择时执行。
+`npm test` 始终只跑第一周问答文件。上表按各周正文生成的完成版、关闭第十周答题模式的结果统计。命令行演示、HTTP 探针、浏览器、独立 PostgreSQL 和 MCP 有各自的验证入口。在线模型练习需自行配置，仅在明确选择时执行。
 
 ## 从页面到审批，先认清三条路径
 

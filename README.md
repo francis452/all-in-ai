@@ -9,4 +9,8 @@
 - [第十一周终面与机会比较](./Tutorials/week-11/README.md) · [第十二周项目交接](./Tutorials/week-12/README.md) · [第十三周复盘与下一步](./Tutorials/week-13/README.md)
 - [每周教程目录](./Tutorials/README.md) · [90 天学习与求职日历](./ai-learning-roadmap-2027.md) · [职业规划](./career-plan-2027.md)
 
-[练习工程](./projects/opsmind/)保持初始状态。每周完整实现和测试放在对应的对照包中，解压到单独目录即可复现。
+## 第一次打开仓库
+
+先看[第一周 D01](./Tutorials/week-01/README.md#d01)，从空目录写出第一版问答。每周正文按天给出要保存的文件、概念、实验和预期结果。遇到同名文件就用新版本整份替换。可以只用 Markdown 完成 13 周，ZIP 留作对照。[练习工程](./projects/opsmind/)仍是初始版本。
+
+若想检查手写结果，在仓库根目录用 Node 24 运行 `node Tutorials/from-markdown.mjs D01 ./check-d01`。把 `D01` 换成 `2` 就得到第二周完成版，每次请用新的输出目录。依赖安装、全程复现和逐周验收见[教程目录](./Tutorials/README.md)。
