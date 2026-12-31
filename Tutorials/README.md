@@ -2,9 +2,89 @@
 
 每天做一个可观察的实验，保留一次失败和修复记录。按周连续使用同一个[练习工程](../projects/opsmind/)，对照包供独立复现。选读材料来自 [TypeScript AI 开发课程](https://github.com/hqxczjx/ai-dev-course-ts)，各周已标明具体小节。
 
+## 怎样只用 Markdown 搭建工程
+
+**手写路线**　从[第一天](./week-01/README.md#d01)的新目录开始，不必先下载 ZIP。每天只把标题为“写入”的完整代码块保存到对应路径。同一个路径出现多次时，后面的版本替换前面的版本。其余文件保留。示意载荷、命令和局部实验用于理解代码，不要追加到源码末尾。先跑本节的最小实验，再做周末验收。
+
+**自动对照路线**　下面的可选工具只读取各周 Markdown 中的完整文件块，不读取 ZIP、旧工程或本地配置。用 Node 24，从仓库根目录运行。命令的最后一个参数须为尚不存在的目录，避免覆盖你的手写内容。每次生成的是一个独立副本。想从某周开头做起，填前一周的周次。
+
+```powershell
+node Tutorials/from-markdown.mjs 2 ./opsmind-w02
+if ($LASTEXITCODE -ne 0) { throw '请先检查目录是否已存在' }
+Set-Location ./opsmind-w02
+npm ci
+if ($LASTEXITCODE -ne 0) { throw '依赖安装失败，请先检查网络或本地缓存' }
+node --test tests/*.test.mjs
+```
+
+也可以把第一个参数换成 `D01` 或 `D08`，得到截至这一天已给出的完整文件。同一文件跨天讲解时以首次给出全文的日期为准。日中间版本有时还在迁移接口，按当日实验验收。以 D02 为例，D03 才更新第一周的旧测试。完整回归请选择周末版本。
+
+如果手上只有 Markdown，按目录结构保存各周的 README.md。想用生成器可将下方源码另存为 `Tutorials/from-markdown.mjs`。不保留锁文件附录时按工具提示执行 `npm install`。依赖版本解释见[第一周](./week-01/README.md#d01)。[基础锁文件](./locks/base.md)和[数据库版锁文件](./locks/database.md)是 npm 生成的安装数据，不需要手抄。
+
+<details>
+<summary>可选工具的完整源码 · Tutorials/from-markdown.mjs</summary>
+
+~~~js
+// 从周教程的完整文件块生成一份独立工程。只写新目录，不执行教程代码。
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+
+const [, , target, out] = process.argv
+const day = /^D\d{1,2}$/i.test(target) ? Number(target.slice(1)) : undefined
+const week = day === undefined ? Number(target) : Math.ceil(day / 7)
+if (!out || !Number.isInteger(week) || week < 1 || week > 13 || day > 90)
+  throw new Error('用法：node Tutorials/from-markdown.mjs <周次 1～13 或 D01～D90> <不存在的新目录>')
+
+const files = new Map()
+for (let i = 1; i <= week; i++) {
+  const name = 'week-' + String(i).padStart(2, '0')
+  const md = (await readFile(new URL('./' + name + '/README.md', import.meta.url), 'utf8')).replaceAll('\r\n', '\n')
+  const before = files.size
+  let found = false
+  for (const section of md.split(/(?=<a id="d\d+"><\/a>)/)) {
+    const n = Number(section.match(/^<a id="d(\d+)"/)?.[1] ?? 0)
+    if (day !== undefined && n > day) break
+    for (const [, path, code] of section.matchAll(/^#### 写入 `([^`\n]+)`\n\n~~~[\w-]+\n([\s\S]*?)\n~~~$/gm)) {
+      if (!path.split('/').every(s => /^[\w.-]+$/.test(s) && !/^\.+$/.test(s)))
+        throw new Error('不合法的文件名 ' + path)
+      files.set(path, code + '\n')
+      found = true
+    }
+  }
+  if (!found && (day === undefined || i < week)) throw new Error(name + ' 找不到完整源码，请核对教程版本')
+  console.log(name, '新增', files.size - before, '累计', files.size)
+}
+if (!files.has('package.json')) throw new Error('缺少根 package.json')
+// 带锁文件附录时使用课程验证过的依赖树。手写路线可交给 npm install 生成。
+const manifests = [...files.keys()].filter(path => /(^|\/)package\.json$/.test(path))
+for (const path of manifests) {
+  const dir = dirname(path)
+  const label = dir === '.' ? (week === 1 ? 'base' : 'database') : dir.split(/[\\/]/).at(-1)
+  const source = new URL('./locks/' + label + '.md', import.meta.url)
+  const raw = await readFile(source, 'utf8').catch((err) => {
+    if (err.code === 'ENOENT') return ''
+    throw err
+  })
+  if (!raw) continue
+  const lock = raw.replaceAll('\r\n', '\n').match(/^~~~json\n([\s\S]*?)\n~~~$/m)?.[1]
+  if (!lock || !JSON.parse(lock).packages?.['']) throw new Error('请检查 ' + label + '.md')
+  files.set(path.replace(/package\.json$/, 'package-lock.json'), lock + '\n')
+}
+const root = resolve(out)
+await mkdir(root)
+for (const [path, code] of files) {
+  const file = join(root, path)
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, code, { flag: 'wx' })
+}
+console.log('已生成', root, '。进入该目录运行', files.has('package-lock.json') ? 'npm ci' : 'npm install')
+~~~
+
+</details>
+
 ## 先选一条学习路线
 
-- **从头手写**　从[第一周 D01](./week-01/README.md#d01)的仓库起始工程开始，按天修改同一份代码。第二周及以后想单练某周，解压**上一周**的 ZIP 作为起点。本周包是完成版，另放一个目录作对照。
+- **从头手写**　按[第一周 D01](./week-01/README.md#d01)从空目录开始，按天修改同一份代码。单练某周时，可生成上一周的完成版作为起点。本周包是完成版，另放一个目录作对照。
 - **先验证再拆解**　解压本周 ZIP，用 Node 24 和 PowerShell 7 进入含 package.json 的内层目录，执行下方命令。先跑通，再关掉答案重写一小段。单独复现最终成果可直接跳到[第十二周 D81](./week-12/README.md#d81)。
 - **临近面试**　先用[第九周离线页](./week-09/brief.html)讲清两个审批结果，再选[第十周一道题](./week-10/README.md#practice)独立作答。展示时标明实际完成和验证过的部分。
 

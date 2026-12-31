@@ -14,16 +14,77 @@
 | [D13](#d13) | 如何证明模型没有编造 701？ |
 | [D14](#d14) | 休息 |
 
-继续使用上周的项目。若单独练习，解压[第一周完成版](../week-01/week-01.zip)，进入含 package.json 的目录，执行 `npm ci`。本周只增加一个依赖和五个文件。npm test 保留上周测试，下面新增的测试要单独运行。先自己写，再展开每节的完整代码。
+上周由服务端提前准备资料。本周允许模型先选择需要的查询，由程序检查权限、执行并把结果交回模型。第一步先学会自己查，再让模型申请同一件事。
+
+**只读 Markdown 的路线**　沿用[第一周](../week-01/README.md)完成版根目录，`npm test` 应通过 15 项。本周保留问答页面，增加终端实验。即使模型服务暂时不可用，也能看到真实的数据库返回值如何进入第二轮消息。
+
+### 本周文件怎么接起来
+
+按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+
+- [D08](#d08)　`package.json`、`tests/solar-701.sql`、`tests/sql.mjs`
+- [D09](#d09)　`tests/sql.mjs`
+- [D10](#d10)　`server/agent/alarms.ts`
+- [D11](#d11)　`server/agent/loop.ts`
+- [D12](#d12)　`tests/agent.test.mjs`
 
 <a id="d08"></a>
 
 ## D08 · 从三行设备数据开始
 
-在项目根目录安装与参考包一致的 PGlite。它在本地运行 PostgreSQL 引擎，今天只用内存实例。关闭进程后练习数据不会保留。
+### 从数组思维过渡到表
+
+在 Vue 里你可能先拿到设备数组，再用 `filter` 挑出 A 站，用 `map` 取出编号。SQL 则描述需要什么行与列，由数据库决定怎样读取。下面是稍后写入的全部关系。
+
+| 设备 | 站点 | 告警 | 工单 |
+|---|---|---|---|
+| INV-001 | A | 701 | 暂无 |
+| INV-002 | A | 暂无 | 暂无 |
+| INV-003 | B | 702 | 暂无 |
+
+设备表中的 `id` 是主键，避免两台设备使用同一个编号。告警表中的 `device_id` 是外键，阻止一条告警指向不存在的设备。**外键保证关系成立，不能保证当前用户有权查看。** 如果把站点名称直接复制到每条告警，调整设备归属时就可能漏改历史记录。本题按当前归属查询，若业务需要按告警发生时的归属统计，就得另外保存历史关系。
+
+### 接入第一个数据库
+
+PGlite 在当前进程运行 PostgreSQL 引擎，不需要额外启动常驻服务。`new PGlite()` 未指定持久化位置，关闭实例后数据会丢失。重新跑脚本会从原始样本开始。多会话并发等第五周再测。
+
+下面是第二周完整根依赖清单。相比上周只增加一个依赖。写回后运行安装命令，同步更新本地锁文件。
+
+#### 写入 `package.json`
+
+~~~json
+{
+  "name": "opsmind",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev --host 127.0.0.1",
+    "postinstall": "nuxt prepare",
+    "lint": "nuxt prepare && eslint app server tests nuxt.config.ts",
+    "typecheck": "nuxt typecheck",
+    "test": "node --test tests/answer.test.mjs",
+    "build": "nuxt build",
+    "start": "node .output/server/index.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "nuxt": "4.7.1",
+    "vue": "3.5.48",
+    "vue-router": "5.7.7"
+  },
+  "devDependencies": {
+    "@nuxt/eslint": "1.17.0",
+    "@types/node": "24.10.1",
+    "eslint": "10.17.0",
+    "typescript": "5.9.3",
+    "vue-tsc": "3.4.5"
+  }
+}
+~~~
 
 ```powershell
-npm install --save-exact @electric-sql/pglite@0.6.4
+npm install
 New-Item -ItemType Directory -Path server/agent -Force
 ```
 
@@ -36,8 +97,7 @@ devices.id  ←  alarms.device_id
 
 在 `tests/solar-701.sql` 放入下面的[虚构数据](../solar-701.sql)。每个 CREATE TABLE 读两遍，第一遍找能区分两行的主键，第二遍找连到另一张表的外键。INV-002 特意没有告警，它是你验证空结果的样本。
 
-<details>
-<summary>对照代码 · tests/solar-701.sql</summary>
+#### 写入 `tests/solar-701.sql`
 
 ~~~sql
 -- D09 个人演示库。仅含虚构资料。在独立练习环境执行，保留已创建的工单。
@@ -66,11 +126,11 @@ ON CONFLICT (id) DO NOTHING;
 COMMIT;
 ~~~
 
-</details>
-
 用以下内容新建 `tests/sql.mjs`，运行 `node tests/sql.mjs`。先预测 A 站设备编号，再把参数改成 B。WHERE 决定保留哪些行，SELECT 决定显示哪些列。把参数绑定给 $1，避免把条件直接拼成 SQL 字符串。
 
-```js
+#### 写入 `tests/sql.mjs`
+
+~~~js
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 const db = new PGlite()
@@ -82,13 +142,31 @@ try {
 finally {
   await db.close()
 }
-```
+~~~
+
+逐行看 `await db.exec` 和 `await db.query`。前者执行建表和种子数据，后者等待查询并返回包含 rows 的对象。`new URL('./solar-701.sql', import.meta.url)` 从脚本自身的位置找 SQL 文件。`finally` 保证中途抛错仍能释放实例。
+
+把查询按逻辑顺序读一遍。FROM 取设备表，WHERE 比较站点，SELECT 只保留编号，ORDER BY 保证顺序。`$1` 指向参数数组的第一项，JavaScript 的数组下标则从 0 开始。把参数从 `['A']` 换成 `['B']` 时 SQL 结构不变。用 `['C']` 应得到空数组。空数组也可以是一次成功的数据库调用。
 
 预期 A 站有 INV-001 和 INV-002，B 站仅 INV-003。若报表不存在，先查有没有在同一实例执行 SQL，再查表名是否带 `solar.`。**面试练习**　画出浏览器、Nuxt、数据库三层，解释为什么不能把数据库连接信息放进页面。
 
 <a id="d09"></a>
 
 ## D09 · 查出 701，再让它从列表里消失
+
+### 联表的本质是决定哪些行能留下
+
+一台设备可以产生多条告警，所以“显示所有设备”和“显示所有未建单告警”的出发点不同。前者从设备表开始，后者从告警表开始。现在一行代表一条告警，INV-002 没有告警，结果里不应出现。
+
+想象暂时拿掉过滤条件，只看告警与工单匹配后的中间表。`NULL` 表示没有匹配值。它和数字 0、空字符串都不同，判断空值用 `IS NULL`。
+
+| 时刻 | a.id | d.site | o.id | 通过本站未建单过滤吗 |
+|---|---:|---|---|---|
+| 插入前 | 701 | A | NULL | 是 |
+| 插入前 | 702 | B | NULL | 否，站点不同 |
+| 插入后 | 701 | A | T1 | 否，已经建单 |
+
+`ON` 决定右表哪一行能够匹配。`WHERE` 决定连接完成后保留哪些结果。把匹配条件与最终筛选混在一起就会漏行或多算。
 
 把纸分成左右两列，左边写告警 701、702，右边先留空。把工单按 alarm_id 连上来。如果用 INNER JOIN，找不到工单的两行都消失了。LEFT JOIN 则保留这两行，右侧工单列暂为 NULL。
 
@@ -99,8 +177,7 @@ finally {
 
 用下方完整内容更新 `tests/sql.mjs`。这张测试工单只为验证查询，之后的工具不具备写入权限。
 
-<details>
-<summary>对照代码 · tests/sql.mjs</summary>
+#### 写入 `tests/sql.mjs`
 
 ~~~js
 import { readFile } from 'node:fs/promises'
@@ -129,15 +206,25 @@ finally {
 }
 ~~~
 
-</details>
-
-运行 `node tests/sql.mjs`。改为 INNER JOIN 再跑一次，哪条断言先失败？恢复 LEFT JOIN。再把 `o.id IS NULL` 从 WHERE 移进 LEFT JOIN 的 ON 条件并删除原过滤，观察建单后的结果。因为非空主键不可能匹配 NULL，所有左表记录都会被当成未匹配。实验结束恢复正确版本。
+运行 `node tests/sql.mjs`。把连接工单表的 LEFT JOIN 改为 INNER JOIN 再跑一次，哪条断言先失败？恢复 LEFT JOIN。再把 `o.id IS NULL` 从 WHERE 移进 LEFT JOIN 的 ON 条件并删除原过滤，观察建单后的结果。因为非空主键不可能匹配 NULL，所有左表记录都会被当成未匹配。实验结束恢复正确版本。
 
 **面试练习**　用一句话区分“没有工单”和“需要建单”。后者还需要考虑告警是否恢复、是否重复和人工判断。
 
 <a id="d10"></a>
 
 ## D10 · 让参数、权限和数据各自接受检查
+
+### 把工具看成一个带权限的后端函数
+
+前端传来的设备号、模型生成的工具参数、服务端认证出的身份有不同可信度。同一个请求 `{"deviceId":"INV-001"}` 交给 B 站用户，字符串格式完全正确，但不应返回数据。
+
+| 层 | 检查 | 例子 |
+|---|---|---|
+| 结构 | 能否解析为约定参数 | 加了 site 字段应报 BAD_ARGS |
+| 范围 | 传入设备是否与页面选择一致 | 选中 001 却申请 002，D12 在循环中报 WRONG_DEVICE |
+| 授权 | 当前会话是否允许查看这台设备 | B 站请求 001 得 FORBIDDEN |
+
+测试里用 `{site:'A'}` 代替认证结果。真实项目不能把模型参数里的 site 或浏览器下拉框直接当作会话。第一次查询确认设备可见，第二次查询才取该站设备的未建单告警。
 
 选读 [TS 07 §7.2、7.5](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第07章-工具调用FunctionCalling.md) 与 [TS 18 §18.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第18章-AI安全.md)。先写两个小函数。`deviceArgument` 只接受白名单工具和唯一字段 deviceId，`listAlarms` 根据服务端身份查设备，再查告警。固定身份仅用于 Node 测试。今后开放 HTTP 接口时，从服务端已核实的会话取得站点。
 
@@ -148,8 +235,7 @@ finally {
 | B | INV-001 | FORBIDDEN |
 | 无 | INV-001 | NO_SESSION |
 
-<details>
-<summary>对照代码 · server/agent/alarms.ts</summary>
+#### 写入 `server/agent/alarms.ts`
 
 ~~~ts
 import type { PGlite } from '@electric-sql/pglite'
@@ -181,8 +267,6 @@ export async function listAlarms(db: PGlite, session: Session, device: string) {
   return result.rows
 }
 ~~~
-
-</details>
 
 运行一个快速检查。手动将 JSON 中的参数改成带 site 的对象，应该在进入数据库之前得到 BAD_ARGS。
 
@@ -224,6 +308,18 @@ try {
 
 ## D11 · 识别一次工具请求
 
+### 工具调用消息究竟是什么
+
+模型输出的函数名只是一个字符串，参数通常还是一段 JSON 字符串。它无法自行执行本机的 listAlarms。程序需要先判断模型这一轮是给最终答案，还是请求一个工具。`parseStep` 把形状复杂的上游对象变成两种 TS 分支。
+
+| 原始消息 | 解析后 | 下一步 |
+|---|---|---|
+| stop 且有文本 | `kind: 'final'` | 对照已查询的结果 |
+| tool_calls 且只有一个调用 | `kind: 'tool'` | 检查名字与参数再执行 |
+| 截断、多调用、缺编号 | 抛错 | 不执行任何工具 |
+
+`c1` 是这次申请的编号。`INV-001` 是设备编号。`701` 是查询返回的告警编号。把回填消息的 ID 写成 701，模型就找不到申请与响应的配对。下面给出两天共用的文件，今天先读 parseStep。
+
 选读 [TS 07 §7.3～7.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第07章-工具调用FunctionCalling.md)。上周的文本客户端仍服务于问答页面。这里新建 `server/agent/loop.ts`，理解两种响应后，先写到 `parseStep` 结束为止。
 
 ```text
@@ -233,8 +329,7 @@ finish_reason = tool_calls → 读取 id、函数名、参数字符串
 
 工具请求可以没有正文。调用 ID 负责把结果交还给原来的申请。工具名和参数决定具体要干什么。一次请求多个工具或响应被截断时，本练习停止处理，避免把不完整的历史交回模型。
 
-<details>
-<summary>对照代码 · server/agent/loop.ts</summary>
+#### 写入 `server/agent/loop.ts`
 
 ~~~ts
 import { deviceArgument } from './alarms.ts'
@@ -297,8 +392,6 @@ export async function runLoop(
 }
 ~~~
 
-</details>
-
 在项目根目录运行以下命令。先用两个断言分别核对最终文本和工具请求。最后把同一个调用的编号清空，再验证解析器会拒绝。预期先打印 final 和 tool 两个对象，再看到 BAD_CALL checked。只解析消息，数据库还没有执行。
 
 ```powershell
@@ -328,6 +421,14 @@ console.log('BAD_CALL checked')
 
 ## D12 · 手写两轮对话
 
+### 一轮如何变成一个循环
+
+把 `next` 想成可替换的模型客户端。它每次只接收历史并返回一条新消息。把 `query` 想成拿到服务端身份的闭包。把两者分开，你就可以让测试控制模型想说什么，同时真正执行 SQL。
+
+第一轮 history 长度为 1。工具完成后应一次追加两条消息，保留原 assistant 请求，并补一条 tool 回执。第二轮 history 长度为 3，模型才有材料输出最终答案。若只存最终文本，模型下次既看不到查询申请，也不能解释结果来自哪里。
+
+**两个重复条件**　相同的调用编号说明协议层重放。不同编号但设备相同，可能在重复执行同一个业务查询。本题先把参数解析成规范的设备编号再做比较，所以多一个空格无法绕过去重。
+
 选读 [TS 08 §8.3～8.5](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第08章-手写Agent循环ReAct.md)。补全上节 `runLoop`。先自己手写下面的四条消息，再去看测试里的脚本模型。
 
 | 顺序 | 发出者 | 数据 |
@@ -341,8 +442,7 @@ console.log('BAD_CALL checked')
 
 **先检查重复，再执行。** 本周只有一个工具和一个设备参数，去重用校验后的设备编号。脚本第二次换成 c2 并加空格，也不能多查一次。额外检查调用编号，阻止复用。三轮是上限，正常两轮即可。一轮预算只够申请并执行工具，不能把半成品冒充最终回答。
 
-<details>
-<summary>对照代码 · tests/agent.test.mjs</summary>
+#### 写入 `tests/agent.test.mjs`
 
 ~~~js
 import { test, after } from 'node:test'
@@ -421,8 +521,6 @@ test('只给一轮时不把半成品当回答', async () => {
 })
 ~~~
 
-</details>
-
 ```powershell
 node --test tests/agent.test.mjs
 ```
@@ -432,6 +530,10 @@ node --test tests/agent.test.mjs
 <a id="d13"></a>
 
 ## D13 · 四小时演示与面试
+
+### 验证哪一部分
+
+这周的脚本替身按预设顺序发出申请，足以检验授权和消息回填。它无法证明换成真实模型也会主动调用工具。先用 INV-001 演示消息结构，再只换身份，让同样的请求受到拒绝，最后把第一轮改成直接回答 701，证明即使猜对也过不了证据检查。
 
 **第 1 小时**　完整回归。先检查上周功能，再看两轮调用中的返回表格。
 

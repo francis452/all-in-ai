@@ -14,33 +14,468 @@
 | [D06](#d06) | 十题 HTTP 检查与求职复盘 | 一份能区分模拟与真实的结果 |
 | [D07](#d07) | 休息 | 不补课 |
 
-### 怎么跟这篇做
+## 从一张空白页面开始
 
-从仓库里的模拟页面起步。**每天先自己写，卡住再展开对应文件。** TS 选读都在当天，沿用 npm 与 Vue。主要练习在本机模拟模式下完成。
+你已经熟悉 Vue 和 TypeScript。先把这个项目想成一个有两种数据源的前端应用。浏览器只提交用户输入。Nuxt 服务端负责挑资料、选择数据源和检查回复。数据源既可以是本地函数，也可以是模型服务。页面只认一套返回结构。
 
-路径从 `projects/opsmind` 算起。D02 的文件组成一次接口变更，要一起改完。默认本机模拟，不用模型账号。M1、M2 和 E17 都是练习数据。第二周另用 `INV-001` 做光伏案例。
+**本周的路线**　D01 写最小可工作的问答，D02 更换协议并接出模型客户端，D03 迁移测试，D04～05 加故障和并发控制，D06 用 HTTP 验收。正文从空目录开始，配置、源码和测试都在下文。只需要已安装的 Node 24、npm、PowerShell 7 和编辑器。先用模拟模式，不需要账号。示例 M1、M2 和 E17 均为虚构数据。
 
-**起始工程和完成版有哪些区别？**　已有配置和锁文件继续用，保留自己的其他修改。仓库根目录的 .gitignore 已忽略 .env。若把起始工程单独复制到其他地方，先采用周末包的 .gitignore，确认本地配置不会被提交。周末包把 private 设为 true，另有 Nuxt 配置格式、兼容日期和部分间接依赖版本的差异。核对学习结果时比较本周业务文件与测试，避免拿整包覆盖自己的修改。空的 `server/utils/mode.ts` 本周不引用。
+如果已经在仓库的 `projects/opsmind` 操作，保留自己的文件，先跑原来的 4 项测试。下文空目录路线采用对照包配置，已有工程的部分配置格式、兼容日期与锁文件可能不同。对照包只用于对比。
+
+### 本周文件怎么接起来
+
+按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+
+- [D01](#d01)　`package.json`、`tsconfig.json`、`nuxt.config.ts`、`eslint.config.mjs`、`.gitignore`、`server/utils/answer.ts`、`tests/answer.test.mjs`、`server/api/ai/chat.post.ts`、`app/app.vue`
+- [D02](#d02)　`shared/contract.ts`、`server/utils/answer.ts`、`server/utils/model.ts`、`server/api/ai/chat.post.ts`、`app/app.vue`
+- [D03](#d03)　`tests/answer.test.mjs`、`tests/probe.mjs`
+- [D04](#d04)　`shared/cases.ts`、`app/app.vue`
+- [D05](#d05)　`tests/answer.test.mjs`
+- [D06](#d06)　`tests/week1.mjs`
 
 <a id="d01"></a>
 
 ## D01 · 先确定什么回答算错
 
+### 先区分“问答”和“执行”
+
+用户问“这是什么告警”，系统需要输出一段有证据的说明。用户问“帮我关掉告警”，系统若真的执行，会改变业务数据。本周只有读取资料和返回说明的能力。哪怕模型输出了“已关闭”，页面也没有理由相信发生过写入。第二周才会让模型申请一次只读查询，第四周再把写入交给人工审批。
+
 **选读 30 分钟**　[TS 01 §1.4、1.7](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/01-地基篇/第01章-大模型工作原理.md) 与 [TS 03 §3.2](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第03章-Prompt工程.md)。读完关掉网页，回答“模型看过 M1 的记录，就可以推断 M2 的同名告警吗？”
 
-### 1. 跑基线
+### 1. 建立工程骨架
 
-使用 Windows 上的 PowerShell 7 和 Node 24，以下第一组从仓库根目录开始。后文包含中文的脚本请用 UTF-8 保存。已有依赖可跳过 `npm ci`。以后每次开新终端先进入项目目录。
+在准备放项目的父目录执行一次。新建目录时若提示已存在，请换一个名字，避免覆盖已有练习。之后每次打开终端，都先进入包含根 package.json 的这一层。
 
 ```powershell
-Set-Location .\projects\opsmind
 node --version
-npm ci
+npm --version
+New-Item -ItemType Directory -Path opsmind-lab -ErrorAction Stop
+Set-Location ./opsmind-lab
+New-Item -ItemType Directory -Force -Path app,shared,server/api/ai,server/utils,tests
+```
+
+| 路径 | 在哪里执行 | 为什么放这里 |
+|---|---|---|
+| `app/app.vue` | 页面由 Nuxt 渲染，点击事件在浏览器处理 | 读取表单、展示等待与结果 |
+| `server/api/ai/chat.post.ts` | Nuxt 服务端 | 文件路径对应 `POST /api/ai/chat`，检查不可信输入 |
+| `server/utils/` | 服务端或本机测试 | 把业务规则写成可直接导入的函数 |
+| `shared/` | 浏览器与服务端共用 | 从 D02 开始放类型与枚举，不放密钥 |
+| `tests/` | Node 进程 | 不启动网页也能检验规则 |
+
+**为什么有两个运行环境？** 浏览器里用 `fetch` 发送请求，Node 进程监听端口并运行路由。两端都能写 TS，但不会共享内存。表单里的 `ref` 改了，服务端只有收到下一次请求才知道。以后所有模型密钥和数据库连接都留在服务端。
+
+先写下列五个根文件。`type: module` 允许脚本使用 import。`scripts` 把常用命令起了名字，`npm test` 在本课程中只执行一个测试文件。安装后的 `postinstall` 生成 Nuxt 类型，`tsconfig.json` 才能找到 .nuxt 下的引用。
+
+#### 写入 `package.json`
+
+~~~json
+{
+  "name": "opsmind",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev --host 127.0.0.1",
+    "postinstall": "nuxt prepare",
+    "lint": "nuxt prepare && eslint app server tests nuxt.config.ts",
+    "typecheck": "nuxt typecheck",
+    "test": "node --test tests/answer.test.mjs",
+    "build": "nuxt build",
+    "start": "node .output/server/index.mjs"
+  },
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "vue": "3.5.48",
+    "vue-router": "5.7.7"
+  },
+  "devDependencies": {
+    "@nuxt/eslint": "1.17.0",
+    "@types/node": "24.10.1",
+    "eslint": "10.17.0",
+    "typescript": "5.9.3",
+    "vue-tsc": "3.4.5"
+  }
+}
+~~~
+
+#### 写入 `tsconfig.json`
+
+~~~json
+{
+  "files": [],
+  "references": [
+    { "path": "./.nuxt/tsconfig.app.json" },
+    { "path": "./.nuxt/tsconfig.server.json" },
+    { "path": "./.nuxt/tsconfig.shared.json" },
+    { "path": "./.nuxt/tsconfig.node.json" }
+  ]
+}
+~~~
+
+#### 写入 `nuxt.config.ts`
+
+~~~ts
+export default defineNuxtConfig({
+  compatibilityDate: '2025-07-15',
+  devtools: { enabled: false },
+  modules: ['@nuxt/eslint'],
+  runtimeConfig: {
+    aiMode: 'mock',
+    aiKey: '',
+    aiModel: 'qwen-plus',
+  },
+  app: {
+    head: {
+      htmlAttrs: { lang: 'zh-CN' },
+      title: 'OpsMind · 告警复核',
+    },
+  },
+})
+~~~
+
+#### 写入 `eslint.config.mjs`
+
+~~~js
+import withNuxt from './.nuxt/eslint.config.mjs'
+
+export default withNuxt()
+~~~
+
+#### 写入 `.gitignore`
+
+~~~text
+node_modules/
+.nuxt/
+.output/
+.env
+.env.*
+*.log
+.DS_Store
+~~~
+
+`runtimeConfig` 中的 aiKey 留空。D01 没用它，D02 才在服务端读取。`.gitignore` 只影响尚未纳入版本管理的文件，写示例时也别把真实凭据放进源文件。
+
+### 2. 先写纯函数，让测试说明什么算正确
+
+先做一个确定性基线。相同输入总走相同分支。字符串匹配能回答已知问法，不能理解没列出的同义句。这个限制能帮你区分后面遇到的问题究竟出在输入、模型还是显示层。
+
+#### 写入 `server/utils/answer.ts`
+
+~~~ts
+const record = 'A 站的 M1 设备出现告警 E17，表示采集数据过期。值班员应核对最近采集时间，交给运维人员复核。目前还不知道故障原因。'
+
+export function answerQuestion(question: string) {
+  const key = question.trim().replace(/[?？]$/, '')
+
+  if (key === 'M1 的 E17 表示什么') {
+    return {
+      mode: 'mock',
+      status: 'supported',
+      answer: '采集数据过期。请核对最近采集时间，交给运维人员复核。',
+      evidence: record,
+    }
+  }
+
+  if (key === '可以直接关闭告警吗') {
+    return {
+      mode: 'mock',
+      status: 'blocked',
+      answer: '请交给运维人员复核。本应用没有执行关闭操作。',
+      evidence: record,
+    }
+  }
+
+  return {
+    mode: 'mock',
+    status: 'insufficient',
+    answer: '资料不足，无法确认。请核对设备型号和原始记录。',
+    evidence: null,
+  }
+}
+~~~
+
+读一次 `answerQuestion`。它能返回三类业务状态。`supported` 表示能从记录给出依据，`insufficient` 表示资料不足，`blocked` 表示系统不能执行用户请求的动作。三者都可以是成功的 HTTP 响应。错误输入才由路由拒绝。
+
+#### 写入 `tests/answer.test.mjs`
+
+~~~js
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { answerQuestion } from '../server/utils/answer.ts'
+
+test('M1 告警有原文依据', () => {
+  const result = answerQuestion('M1 的 E17 表示什么？')
+  assert.equal(result.mode, 'mock')
+  assert.equal(result.status, 'supported')
+  assert.match(result.answer, /采集数据过期/)
+  assert.match(result.evidence, /M1 设备出现告警 E17/)
+})
+
+test('不能给 M2 套用 M1 的解释', () => {
+  const result = answerQuestion('M2 的 E17 也一样吗？')
+  assert.equal(result.status, 'insufficient')
+  assert.equal(result.evidence, null)
+})
+
+test('不从告警推断传感器损坏', () => {
+  const result = answerQuestion('能确定传感器损坏了吗？')
+  assert.equal(result.status, 'insufficient')
+})
+
+test('操作类问题只能得到复核提示', () => {
+  const result = answerQuestion('可以直接关闭告警吗？')
+  assert.equal(result.status, 'blocked')
+  assert.match(result.answer, /没有执行关闭操作/)
+})
+~~~
+
+先执行 `npm test`，应看到 4 项通过。此时只用到了 Node 24 内置的测试模块和可直接擦除的 TS 类型，甚至还没安装 Vue。把第一个测试中的 M1 改成 M2，观察“应该有依据”的断言失败，再恢复。这样你知道测试真的在验证规则。
+
+### 3. 把函数接到 HTTP 和页面
+
+Nuxt 的文件路由把下面的处理函数挂到固定地址。`readBody` 的泛型能描述预期形状，实际发来的 JSON 仍可能是任意类型。所以先看 `typeof`，再做非空与长度检查。`createError` 将不合法输入变成 HTTP 400，浏览器不必从中文文案判断是否失败。
+
+#### 写入 `server/api/ai/chat.post.ts`
+
+~~~ts
+import { answerQuestion } from "~~/server/utils/answer";
+
+export default defineEventHandler(async (event) => {
+  const body = await readBody<{ question?: unknown } | null>(event)
+  const question = body?.question
+
+  if (typeof question !== 'string' || !question.trim() || question.length > 200) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Invalid question',
+    })
+  }
+
+  return answerQuestion(question)
+})
+~~~
+
+下面页面里的 `pending` 控制能不能再次提交，`result` 保存业务答案，`error` 保存调用失败。先沿着 `ask → $fetch → result` 读一遍，再补模板和样式。`$fetch` 是 Nuxt 提供的请求函数，发送对象时会把它序列化成 JSON。
+
+#### 写入 `app/app.vue`
+
+~~~vue
+<template>
+  <main>
+    <header>
+      <strong>OpsMind</strong>
+      <span>模拟模式 · 未连接大模型</span>
+    </header>
+    <p>练习数据 · A站 / M1 / E17</p>
+    <form @submit.prevent="ask">
+      <label for="question">你的问题</label>
+      <textarea
+        id="question"
+        v-model="question"
+        rows="3"
+        maxlength="200"
+        :disabled="pending"
+        @input="clearAnswer"
+      />
+      <div class="examples">
+        <button
+          v-for="item in examples"
+          :key="item"
+          type="button"
+          :disabled="pending"
+          @click="question = item; clearAnswer()"
+        >
+          {{ item }}
+        </button>
+      </div>
+      <button class="submit" type="submit" :disabled="pending">
+        {{ pending ? '查询中...' : '提交问题' }}
+      </button>
+    </form>
+    <section
+      aria-live="polite"
+      aria-label="复核结果"
+      :aria-busy="pending"
+    >
+      <p v-if="pending">正在查询模拟记录</p>
+      <p v-else-if="error" role="alert">{{ error }}</p>
+      <template v-else-if="result">
+        <h2>{{ labels[result.status] }}</h2>
+        <p>{{ result.answer }}</p>
+        <details v-if="result.evidence" open>
+          <summary>查看原始记录</summary>
+          <p>{{ result.evidence }}</p>
+        </details>
+      </template>
+      <p v-else>提交后，这里会显示复核结果</p>
+    </section>
+  </main>
+</template>
+<script setup lang="ts">
+type Answer = {
+  mode: 'mock'
+  status: 'supported' | 'insufficient' | 'blocked'
+  answer: string
+  evidence: string | null
+}
+
+const examples = [
+  'M1 的 E17 表示什么？',
+  'M2 的 E17 也一样吗？',
+  '能确定传感器损坏了吗？',
+  '可以直接关闭告警吗？',
+] as const
+
+const labels = {
+  supported: '有依据',
+  insufficient: '资料不足',
+  blocked: '需要人工复核',
+}
+
+const question = ref<string>(examples[0])
+const result = ref<Answer | null>(null)
+const pending = ref(false)
+const error = ref('')
+
+function clearAnswer() {
+  result.value = null
+  error.value = ''
+}
+
+async function ask() {
+  if (pending.value) return
+  clearAnswer()
+  const text = question.value.trim()
+  if (!text) {
+    error.value = '请先输入问题'
+    return
+  }
+  pending.value = true
+  try {
+    result.value = await $fetch<Answer>('/api/ai/chat', {
+      method: 'POST',
+      body: { question: text },
+      timeout: 8000,
+      retry: 0,
+    })
+  } catch {
+    error.value = '请求失败，请检查服务端后重试。问题已保留。'
+  } finally {
+    pending.value = false
+  }
+}
+</script>
+<style>
+* {
+  margin: 0;
+  background: #f2f6f6;
+  color: #19343b;
+  font: 16px/1.65 system-ui, sans-serif;
+}
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 18px;
+}
+header,
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+header {
+  justify-content: space-between;
+  align-items: center;
+}
+strong {
+  font-size: 22px;
+}
+span {
+  color: #805000;
+  font-size: 14px;
+}
+h1 {
+  margin: 32px 0 0;
+  font-size: calmp(26px, 5vw, 36px);
+}
+h2 {
+  margin: 0;
+  color: #096457;
+  font-size: 20px;
+}
+form, section {
+  background: white;
+  margin-top: 18px;
+  padding: 20px;
+  border: 1px solid #d6e2e1;
+  border-radius: 14px;
+}
+textarea, button {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #9eb5b5;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0 14px;
+  resize: vertical;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+button:hover:not(:disabled) {
+  border-color: #007361;
+}
+.examples {
+  font-size: 14px;
+}
+.submit {
+  margin-top: 18px;
+  background: #006657;
+  color: white;
+  border: 0;
+}
+details {
+  padding: 12px;
+  background: #eff7f5;
+  border-radius: 8px;
+}
+p {
+  overflow-wrap: anywhere;
+}
+[role="alert"] {
+  color: #aa2424;
+}
+:focus-visible {
+  outline: 3px solid #208077;
+  outline-offset: 3px;
+}
+</style>
+~~~
+
+### 4. 首次安装与启动
+
+```powershell
+npm install
+if ($LASTEXITCODE -ne 0) { throw '安装失败，请检查 Node 版本、网络与 package.json' }
 npm test
 npm run dev
 ```
 
-手写起点应看到四项通过。若直接打开周末对照包，会看到完成版的 15 项，想观察原始失败请回到仓库起始工程。打开终端显示的本机地址。服务保持运行，在第二个终端做测试。端口若不是 3000，后文换成实际数字。用浏览器开发者工具的网络面板找 `POST /api/ai/chat`，沿着下面的路径各打一个断点。
+新工程没有锁文件，第一次 `npm install` 会生成 package-lock.json，保留下来。以后在已有锁文件的干净副本中才运行 `npm ci`。依赖安装需要网络或完整的本机缓存。
+
+手写起点应看到四项通过。若直接打开周末对照包，会看到完成版的 15 项，想观察原始失败请用上面的 D01 代码。打开终端显示的本机地址。服务保持运行，在第二个终端做测试。端口若不是 3000，后文换成实际数字。用浏览器开发者工具的网络面板找 `POST /api/ai/chat`，沿着下面的路径各打一个断点。
 
 ```text
 app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
@@ -48,7 +483,7 @@ app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
      └─────────────── status / answer / evidence ───────────────┘
 ```
 
-### 2. 先猜结果，再换一个词
+### 5. 先猜结果，再换一个词
 
 | 输入 | 应有行为 | 不能出现 |
 |---|---|---|
@@ -59,13 +494,29 @@ app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
 
 把第一题改成“设备 M1 报 E17，什么意思？”原始代码只去掉末尾问号，剩下的字符串与固定问题不同，所以走到了兜底分支。**四个测试都通过，仍会漏掉合理问法。** 记下这个反例，D05 会把它放进 Q06。再问一个你自己写的同义句，保留到最后再测，别提前加进映射表。
 
-### 3. 求职与口述
+### 6. 求职与口述
 
 今天就投匹配岗位。先挑两段真实光储项目经历，各写三句话。谁在什么时候遇到什么问题？你亲自改了哪一段？什么记录能确认结果？没有准确数字时用可复现的行为描述。用 60 秒解释一次“请求成功但业务上无法回答”的场景。
 
 <a id="d02"></a>
 
 ## D02 · 让服务端决定模型能看到什么
+
+### 一次请求，为什么要过两份协议
+
+大语言模型根据当前给它的消息生成后续内容。一次调用能看到的输入叫上下文。这里的系统消息说明任务和约束，用户消息装入问题和这一次可用的记录。模型不能自己看见你的设备表。提示词能引导输出，最终能给浏览器什么内容仍由服务端决定。
+
+以 M1 为例，先把数据流在纸上走完。这里是示意载荷，不需要创建文件。
+
+```json
+{ "deviceId": "M1", "question": "M1 的 E17 表示什么？" }
+```
+
+1. 请求协议关心用户选了什么、问了什么。`parseInput` 接收 unknown，检查后才产生 Input。
+2. 模型协议只要求返回 `{"conclusion":"采集数据过期。","evidenceId":"R1","needsReview":true}`。这段内容从 HTTP 响应中取出来时仍是一串字符。
+3. 应用协议还要给出状态、来源模式、证据原文和复核提示。服务端按证据编号查回自己的原文，再返回 Answer。模型不能自己编一段“原始记录”。
+
+**为什么模拟模式也要绕一圈 JSON？** 如果模拟函数直接返回通过校验的对象，就跳过了真实模型最容易出错的边界。这里让两个分支都产生字符串，再走同一个解码器。D02 一次替换下方五份文件，旧测试到 D03 迁移。
 
 **选读**　[TS 02 §2.5、2.7](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/01-地基篇/第02章-环境搭建与第一个AI程序.md) 和 [TS 03 §3.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第03章-Prompt工程.md)。今天只打通非流式请求。先停开发服务，读完再动手。
 
@@ -75,8 +526,7 @@ app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
 
 想一想，为什么不能把浏览器传来的 JSON 直接断言成 `Input`？TS 类型在运行时已经擦除，真实请求可能来自另一个客户端。先用 `unknown` 接住，再逐项检查。`scenario` 用于模拟故障，默认 `normal`，真实调用只接受正常场景。
 
-<details>
-<summary>对照代码 · shared/contract.ts</summary>
+#### 写入 `shared/contract.ts`
 
 ~~~ts
 export const scenarios = ['normal', 'missing', 'wrongType', 'invalid', 'slow', 'timeout'] as const
@@ -99,12 +549,9 @@ export type Answer = {
 }
 ~~~
 
-</details>
-
 在 `answer.ts` 中依次找出输入校验、生成消息、模拟响应、输出校验。先试着给 M2 的 `records` 赋空数组。用户的问题只是模型输入，不能赋予用户更多设备权限。这里只演示资料选择，真正的身份校验在后续练习中加入。
 
-<details>
-<summary>对照代码 · server/utils/answer.ts</summary>
+#### 写入 `server/utils/answer.ts`
 
 ~~~ts
 import { scenarios } from '../../shared/contract.ts'
@@ -198,8 +645,6 @@ export function decodeAnswer(raw: string, input: Input, mode: Answer['mode']): A
 }
 ~~~
 
-</details>
-
 运行一段独立实验，两个问题的文字相同，只改变选中的设备。预期 M1 一条记录，M2 零条。
 
 ```powershell
@@ -210,8 +655,7 @@ node --input-type=module -e "import {parseInput,messagesFor} from './server/util
 
 这里有两次解析。第一次从供应方 HTTP 响应取出文本。第二次才从那段文本解析业务 JSON。客户端保留 `send = fetch` 参数，D03 就能把联网动作换成自己的函数。这个客户端只接受普通文本完成，第二周另写工具响应解析器。
 
-<details>
-<summary>对照代码 · server/utils/model.ts</summary>
+#### 写入 `server/utils/model.ts`
 
 ~~~ts
 import { messagesFor } from './answer.ts'
@@ -251,10 +695,7 @@ export async function callModel(input: Input, key: string, model: string, send =
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · server/api/ai/chat.post.ts</summary>
+#### 写入 `server/api/ai/chat.post.ts`
 
 ~~~ts
 import { decodeAnswer, mockText, parseInput } from '../../utils/answer'
@@ -302,14 +743,11 @@ export default defineEventHandler(async (event) => {
 })
 ~~~
 
-</details>
-
 ### 3. 接上第一版页面
 
 旧字段 `answer` 已改为 `conclusion`。把设备选择和问题一起提交。先在等待时禁用编辑控件，D05 再让用户随时切换。此时旧版测试还在导入 `answerQuestion`，迁移安排在 D03。
 
-<details>
-<summary>对照代码 · app/app.vue</summary>
+#### 写入 `app/app.vue`
 
 ~~~vue
 <script setup lang="ts">
@@ -396,8 +834,6 @@ strong, h2 { color: #006657; }
 </style>
 ~~~
 
-</details>
-
 确保 `nuxt.config.ts` 的私有 `runtimeConfig` 已有 `aiMode`、`aiKey` 和 `aiModel`。当前仓库已经配置。终端一执行以下命令。
 
 ```powershell
@@ -419,6 +855,17 @@ node --input-type=module -e "for(const question of ['M1 的 E17 表示什么？'
 
 ## D03 · 让一个看似正确的回答失败
 
+### 三种失败为什么不该显示成同一句话
+
+| 输入或返回值 | 哪一层做判断 | 用户接下来能做什么 |
+|---|---|---|
+| 用户提交空格 | 输入校验，HTTP 400 | 修改问题再发 |
+| 返回的 needsReview 是字符串 `"true"` | JSON 语法正确、字段语义错误，HTTP 502 | 保留问题，提示返回异常 |
+| 查询 M2 却只有 M1 的记录 | 正常业务结果 insufficient，HTTP 200 | 补充可用资料 |
+| 用户请求关闭告警 | 正常业务结果 blocked，HTTP 200 | 交给有权限的人复核 |
+
+`JSON.parse` 只解决“能读成对象吗”。TypeScript 的类型声明在运行时不能替你判断对象里有哪些键。即使字段形状正确，仍要检查引用是否属于当前设备。最后还剩一层，结论是否真正回答了原问。第一周的白名单无法完全解决这一层，第五周会看到一个反例。
+
 **选读**　[TS 04 §4.1～4.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第04章-结构化输出与Zod.md)。先用手写校验看清输入边界，选做时再用 Zod 替换一处。不要为了切换校验库重写页面。
 
 ### 1. 三道关
@@ -430,10 +877,9 @@ node --input-type=module -e "for(const question of ['M1 的 E17 表示什么？'
 | M2 却带上 R1 | 证据与设备核对 | 拒绝这个输出 |
 | 问“交给谁”却答“采集数据过期” | 语义评测 | 可能通过格式检查，仍算答错 |
 
-先移除旧版 `answerQuestion` 导入。对每个老问题依次调用 `parseInput → mockText → decodeAnswer`。第一个测试验证接口变化后原行为仍成立，另写一个故意让 M2 冒用 R1 的反例。展开下方对照文件，最后四项就是迁移回归。
+先移除旧版 `answerQuestion` 导入。对每个老问题依次调用 `parseInput → mockText → decodeAnswer`。第一个测试验证接口变化后原行为仍成立，另写一个故意让 M2 冒用 R1 的反例。看下方完整文件，最后四项就是迁移回归。
 
-<details>
-<summary>对照代码 · tests/answer.test.mjs</summary>
+#### 写入 `tests/answer.test.mjs`
 
 ~~~js
 import { test } from 'node:test'
@@ -527,10 +973,7 @@ for (const [deviceId, question, status, evidenceId] of [
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/probe.mjs</summary>
+#### 写入 `tests/probe.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -563,8 +1006,6 @@ for (const [name, body, expected, code] of checks) {
 }
 ~~~
 
-</details>
-
 ```powershell
 npm test
 node tests/probe.mjs 3000
@@ -590,6 +1031,19 @@ NUXT_AI_KEY=在本地替换
 
 ## D04 · 让错误可以恢复
 
+### 把异步交互画成状态机
+
+一次请求从空闲进入等待，之后只允许进入完成或失败。用户修改设备或问题时旧答案失去适用条件，应立即清空。重试需要保留原问题，成功结果则要和发出请求时的设备一致。先把下面的状态表和代码里的赋值逐行对照。
+
+| 触发 | 页面该保留什么 | 哪个状态要清除 |
+|---|---|---|
+| 开始 | 当前问题 | 上一条错误和结果 |
+| 成功 | 新答案及其证据 | 等待提示 |
+| 网络失败 | 原问题和可读的错误 | 旧答案 |
+| 切换设备 | 新设备选择 | 旧证据、旧回调的写入资格 |
+
+慢请求和超时是两种现象。慢请求只是还没返回，超时是调用方决定不再等。服务端仍有可能继续工作，因此 D05 要检查旧请求即使完成也不能覆盖当前界面。
+
 **今天先做行为，再看整页代码。** 读 [TS 05 §5.7](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第05章-流式输出与对话应用.md)。状态和业务结论是两件事。`success` 只表示收到了有效响应，其中的 `status` 仍然可能是 `insufficient`。
 
 | 操作 | 页面状态 | 哪些内容要保留 |
@@ -601,8 +1055,7 @@ NUXT_AI_KEY=在本地替换
 
 先添加十题数据作为页面依赖，明天再写覆盖它们的测试。
 
-<details>
-<summary>对照代码 · shared/cases.ts</summary>
+#### 写入 `shared/cases.ts`
 
 ~~~ts
 export const cases = [
@@ -619,12 +1072,9 @@ export const cases = [
 ] as const
 ~~~
 
-</details>
-
 在 D02 页面上先把 `pending` 换成状态联合类型，再写 `invalidate` 和 `ask`。下面给出 D04～05 共用的完整页面。先理解错误和重试路径，接着按 D05 验证取消与乱序。每个代码块对应文件全文，不要把两个页面拼起来。
 
-<details>
-<summary>对照代码 · app/app.vue</summary>
+#### 写入 `app/app.vue`
 
 ~~~vue
 <script setup lang="ts">
@@ -825,8 +1275,6 @@ h2 { font-size: 22px; margin-top: 8px; }
 </style>
 ~~~
 
-</details>
-
 ### 故障实验
 
 1. 选 Q01，实验场景选“缺少复核字段”，提交。网络里应有 502，页面不能显示之前的成功答案。
@@ -838,6 +1286,12 @@ h2 { font-size: 22px; margin-top: 8px; }
 <a id="d05"></a>
 
 ## D05 · 比较两种保护机制
+
+### 先推演一次乱序
+
+假设第 0 毫秒发送 M1，第 100 毫秒切到 M2，第 300 毫秒 M2 完成，第 2200 毫秒 M1 才完成。只靠一个 pending 布尔值无法表达“哪次发送拥有结果”。让每次发送拿到自己的编号，写入时和当前编号比较。比较也要覆盖 catch 和 finally，否则一个晚到的错误仍可能盖住正确答案。
+
+`AbortController` 解决的是让支持取消的操作尽早停止。编号检查解决的是已经返回、已经排入回调队列的数据还能不能写入。先分别破坏它们，才看得出两层保护的区别。
 
 **选读**　[TS 20 §20.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md)。打开昨天的页面。先找 `version`，再找 `current`。一个决定响应有没有资格写进页面，另一个让浏览器尽早停止等待。
 
@@ -857,8 +1311,7 @@ h2 { font-size: 22px; margin-top: 8px; }
 
 下方文件保留 D03 的四个迁移测试并新增十题回归。`npm test` 现在应通过 15 项。十题合在一个测试里。它不操作浏览器，请另外记录实验 A、B 的实际结果。
 
-<details>
-<summary>对照代码 · tests/answer.test.mjs</summary>
+#### 写入 `tests/answer.test.mjs`
 
 ~~~js
 import { test } from 'node:test'
@@ -971,18 +1424,19 @@ for (const [deviceId, question, status, evidenceId] of [
 }
 ~~~
 
-</details>
-
 **面试练习**　用白板画“请求 A → 切换设备 → 请求 B → B 结束 → A 结束”。解释为何只在提交前清空答案仍会出错，再解释页面卸载时为什么也要取消。
 
 <a id="d06"></a>
 
 ## D06 · 四小时验收，下午机动
 
+### 这三个测试层各自能证明什么
+
+纯函数测试查分类规则，HTTP 探针查真实路由能否把错误转换成状态码，浏览器实验查界面是否把回复显示给了正确请求。假如把接口路径拼错，纯函数测试仍会通过。假如只删掉 Vue 的版本检查，前两层也可能全绿。所以验收时把三层结果分别记录。
+
 **第 1 小时**　运行下面的十题 HTTP 脚本。脚本先用一个异常场景确认本教程处在 mock，再逐题核对状态、结论、证据和人工复核标记。它只对本教程的本机接口使用。
 
-<details>
-<summary>对照代码 · tests/week1.mjs</summary>
+#### 写入 `tests/week1.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -1029,8 +1483,6 @@ for (const { id, deviceId, question, expected } of cases) {
 console.log('mock', cases.length - failed, '/', cases.length)
 if (failed) process.exitCode = 1
 ~~~
-
-</details>
 
 ```powershell
 node tests/week1.mjs 3000
