@@ -24,7 +24,7 @@
 [进入第三周](./week-03/README.md) · [十题验收](./week-03/README.md#d20) · [日历 D15～21](../ai-learning-roadmap-2027.md#week3)
 
 1. **D15～16** 给第二周的 next 函数接模型服务，声明只读工具，传入 history，取 choices[0]。先用一条查询验证 INV-001，接第二个工具前将去重键改成工具名和规范化参数的组合，并把最终编号校验扩展为告警和引用两项。保存脱敏的工具名、调用 ID、数据库返回的 701 和最终回答。用延迟工具验证超时和取消。没有可用接口时继续使用脚本响应。
-2. **D17～18** 读 [TS 13 §13.1～13.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第13章-RAG全链路实战.md)。给 PV-A 和 PV-B 各写 v1、v2 两份短手册。PV-A-v2-E17 写“采集数据过期，核对最近采集时间并交运维复核”。旧版本和其他型号设置不同说明。先写 10 个问题的期望证据，覆盖改写、过期版本、无证据和越权。片段保留编号、站点、适用型号和版本。过滤后才做关键词排序。
+2. **D17～18** 读 [TS 13 §13.1～13.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第13章-RAG全链路实战.md)。给 PV-A 和 PV-B 各写 v1、v2 两份短手册。PV-A-v2-E17 写“采集数据过期，核对最近采集时间并交运维复核”。旧版本和其他型号设置不同说明。先写 10 个问题的期望证据，覆盖改写、过期版本、无证据和越权。片段保留编号、站点、适用型号和版本。先过滤到唯一适用条款，再匹配告警码、关键词和少量同义表达。多条候选按冲突处理。
 3. **D19** 读 [TS 13 §13.6、13.8](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第13章-RAG全链路实战.md)。增加 `searchManual` 工具。由服务端用已授权的 701 查出设备、型号和版本，只能引用 PV-A-v2-E17。返回引用编号时，服务端须核对编号属于本次结果，还要抽查原文是否支持结论。无匹配、版本冲突、无访问权限分别测试。本周先做自己的 10 题。
 
 **D20 分开验收。** 先看一次真实模型是否发出工具请求、收到正确编号的回执并据此回答。只有脚本响应时写“真实工具调用未测”并注明原因。再用 10 题记录预期证据、命中、引用、拒答和最先失败的环节。错误案例区分搜错手册与读错原文。
@@ -37,7 +37,7 @@
 
 - **D22～23** 读 [TS 20 §20.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md) 和 [TS 18 §18.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第18章-AI安全.md)。模型只生成建议，用户编辑后提交待确认。确认接口重新核对身份、站点、版本和状态。已驳回或被修改的草稿不能沿用旧确认。 在 `solar` 练习库为 701 增加草稿版本、确认记录及审核人，继续使用 D10 的站点权限规则。
 - **D24～25** 读 [TS 17 §17.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。沿用每条告警最多一张工单的业务假设。事务内同时写工单、确认记录和草稿状态，数据库唯一约束防重复。断网后先按业务键查结果。内存或 JSON 日志只能演示思路。
-- **D26～27** 读 [TS 16](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第16章-可观测性与LLMOps.md) 的调用追踪和 [TS 17 §17.3](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。同一请求串联模型、工具和审批事件。记录一次超时和一次成功，缺用量数据时标未知。用干净目录跑安装、测试和构建。
+- **D26～27** 读 [TS 16](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第16章-可观测性与LLMOps.md) 的调用追踪和 [TS 17 §17.3](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。同一请求串联模型、工具和审批事件。记录一次跨站拒绝和一次正常确认，缺用量数据时标未知。超时实验见 [D16](./week-03/README.md#d16)。用干净目录跑安装、测试和构建。
 
 **D27 演示**　先查 701 和 PV-A-v2-E17，人工确认后重放相同请求。`SELECT count(*) FROM solar.orders WHERE alarm_id = 701` 应为 1，未建单列表里不再有 701。重新演示请用新的练习库。D32 再在独立 PostgreSQL 实例中做双会话测试，单进程重放只证明重复请求处理。
 

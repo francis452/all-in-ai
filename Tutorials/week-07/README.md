@@ -158,7 +158,7 @@ node --test tests/timeline.test.mjs
 
 ### 第一步，造出两个可核对的结局
 
-在 `tests/snapshot.mjs` 里复用内存库、脚本模型和第四周服务。每次都新建练习库，A 站通过，B 站驳回。六条展示文案由脚本根据结果整理，浏览器只能读到回放。最终快照会先于动画显示，已经建单的事实不必等到第六行才告诉用户。
+在 `tests/snapshot.mjs` 里复用内存库、脚本模型和第四周服务。每次都新建练习库，A 站通过，B 站驳回。先核对审批状态，再核对工单。查不到单也可能是尚未处理，单靠空结果无法证明已驳回。六条展示文案由脚本根据结果整理，浏览器只能读到回放。最终快照会先于动画显示，已经建单的事实不必等到第六行才告诉用户。
 
 <details>
 <summary>对照代码 · tests/snapshot.mjs</summary>
@@ -183,8 +183,10 @@ try {
     const draft = await createDraft(db, author, proof)
     const key = { ...target(draft.version), alarmId: proof.alarmId }
     const pending = await change(db, author, key, 'submit')
-    await change(db, reader, { ...key, version: pending.version }, site === 'A' ? 'confirm' : 'reject')
+    const decision = await change(db, reader, { ...key, version: pending.version }, site === 'A' ? 'confirm' : 'reject')
+    assert.equal(decision.state, site === 'A' ? 'created' : 'rejected')
     const order = await findOrder(db, reader, proof.alarmId)
+    assert.equal(order, site === 'A' ? 'WO-701' : null)
     result[site] = {
       device, order, labels: [
         '查询设备 ' + device, '查到告警 ' + proof.alarmId, '引用 ' + proof.citation,
@@ -668,8 +670,12 @@ finally {
 </details>
 
 ```powershell
-# 手写且没有独立锁文件时，先执行 npm install --prefix labs/browser --ignore-scripts
-npm ci --prefix labs/browser --ignore-scripts
+if (Test-Path -LiteralPath labs/browser/package-lock.json) {
+  npm ci --prefix labs/browser --ignore-scripts
+} else {
+  npm install --prefix labs/browser --ignore-scripts
+}
+if ($LASTEXITCODE -ne 0) { throw '浏览器依赖安装失败' }
 node labs/browser/check.mjs 3107
 ```
 

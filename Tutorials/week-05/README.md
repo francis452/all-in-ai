@@ -51,7 +51,7 @@ export async function lookup(
   // 演示入口只支持查询手册原文，未识别的说法交给人判断。
   if (!/^(请)?(核对|查询|查看)?E17(是什么|是什么意思|的手册原文|的含义)$/.test(normalized))
     return { kind: 'handoff' as const, reason: 'OUT_OF_SCOPE' }
-  const evidence = await review(db, session, device, question, next, options)
+  const evidence = await review(db, session, device, normalized, next, options)
   return { kind: 'citation' as const, evidence }
 }
 ~~~
@@ -89,6 +89,8 @@ test('允许的手册问题仍有引用，站点隔离仍有效', async () => {
   const result = await lookup(db, a, device, ' 请核对 e17 的手册原文？ ', scripted)
   assert.equal(result.kind, 'citation')
   assert.equal(result.evidence.alarmId, 701)
+  const spaced = await lookup(db, a, device, 'E 17 是什么？', scripted)
+  assert.deepEqual(spaced, await lookup(db, a, device, 'E17是什么', scripted))
   await assert.rejects(lookup(db, { site: 'B' }, device, 'E17 是什么？', scripted), /FORBIDDEN/)
   await assert.rejects(lookup(db, null, device, question, scripted), /NO_SESSION/)
 })
@@ -100,7 +102,7 @@ test('允许的手册问题仍有引用，站点隔离仍有效', async () => {
 node --test tests/lookup.test.mjs
 ```
 
-1. 把“E17 是什么，费用呢？”误放进允许范围，观察测试替身怎样让用例失败。恢复后再试不同空白和大小写。
+1. 把“E17 是什么，费用呢？”误放进允许范围，观察测试替身怎样让用例失败。恢复后再试不同空白和大小写。把传给 review 的 normalized 暂时改回 question，用 `E 17 是什么？` 复现入口接受而检索报 NO_MATCH 的问题。入口和检索应使用同一份规范化文本。
 2. 问“这个告警什么意思？”也会被转交。记录这个入口损失了哪些合理问法。它适合受控演示，不具备开放域意图识别能力。
 3. `review` 保留给原练习，本周的交付检查走 `lookup`。入口先确认身份存在，访问具体设备时仍由服务端按站点授权。
 
@@ -124,7 +126,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\week-05.zip
 | 基础验证 | npm ci → 全量测试 → lint → typecheck → build |
 | 模型 | 默认 mock 或脚本。可选真实调用沿用第三周 NUXT_AI_KEY、NUXT_AI_MODEL 和 --live，本周不需要 |
 | 本机地址 | 127.0.0.1:3105，服务端只监听回环地址 |
-| 样例 | 输入 INV-001，查询 E17 原文，核对 701、PV-A-v2-E17、WO-701 |
+| 样例 | week4.mjs 固定查询 INV-001 的 E17。输入 701 确认，核对 PV-A-v2-E17 和 WO-701。另起进程输入 no 驳回 |
 | 实测结果 | 分开写 HTTP 检查、内存库重放、PostgreSQL 锁等待、MCP |
 | 未覆盖 | 生产鉴权、真实模型质量、跨服务写入、真实流量、线上持久化 |
 

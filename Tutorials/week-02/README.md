@@ -190,6 +190,34 @@ export async function listAlarms(db: PGlite, session: Session, device: string) {
 node --input-type=module -e "import {deviceArgument} from './server/agent/alarms.ts'; console.log(deviceArgument('listUnassignedAlarms',JSON.stringify({deviceId:'INV-001'})))"
 ```
 
+**直接调用一次数据库工具。** 上面的快速检查只解析参数。现在把下面整个代码块粘进项目根目录的 PowerShell，先别接模型。这里的 @' 和 '@ 把中间的 JavaScript 原样交给 Node 执行。每次都新建内存库，因此不会保留 D09 模拟写入的工单。
+
+```powershell
+@'
+import { PGlite } from '@electric-sql/pglite'
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { listAlarms } from './server/agent/alarms.ts'
+const db = new PGlite()
+try {
+  await db.exec(await readFile('tests/solar-701.sql', 'utf8'))
+  const a = { site: 'A' }, b = { site: 'B' }
+  for (const [user, device, expected] of [[a,'INV-001',[701]], [a,'INV-002',[]], [b,'INV-003',[702]]]) {
+    const ids = (await listAlarms(db, user, device)).map(row => row.id)
+    assert.deepEqual(ids, expected)
+    console.log(user.site, device, ids)
+  }
+  await assert.rejects(listAlarms(db, b, 'INV-001'), /FORBIDDEN/)
+  await assert.rejects(listAlarms(db, null, 'INV-001'), /NO_SESSION/)
+  console.log('FORBIDDEN / NO_SESSION checked')
+} finally {
+  await db.close()
+}
+'@ | node --input-type=module
+```
+
+预期依次看到 701、空数组、702 和两项拒绝检查。空数组说明有权看这台设备但没有符合条件的告警。跨站拒绝必须在返回告警内容之前发生。
+
 **面试练习**　为什么需要两处站点条件？第一次查询判断设备是否可见，第二次查询也要独立限定返回数据。参数校验只能证明编号格式正确，不能证明访问者拥有权限。
 
 <a id="d11"></a>
@@ -271,10 +299,29 @@ export async function runLoop(
 
 </details>
 
-在项目根目录运行以下命令。预期打印 final 和 tool 两种对象。把第二个例子的调用编号设为空，再观察错误。
+在项目根目录运行以下命令。先用两个断言分别核对最终文本和工具请求。最后把同一个调用的编号清空，再验证解析器会拒绝。预期先打印 final 和 tool 两个对象，再看到 BAD_CALL checked。只解析消息，数据库还没有执行。
 
 ```powershell
-node --input-type=module -e "import {parseStep} from './server/agent/loop.ts'; console.log(parseStep({finish_reason:'stop',message:{content:'[701]'}}));console.log(parseStep({finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:'c1',type:'function',function:{name:'listUnassignedAlarms',arguments:JSON.stringify({deviceId:'INV-001'})}}]}}))"
+@'
+import assert from 'node:assert/strict'
+import { parseStep } from './server/agent/loop.ts'
+const final = parseStep({ finish_reason: 'stop', message: { content: '[701]' } })
+assert.deepEqual(final, { kind: 'final', text: '[701]' })
+
+const args = JSON.stringify({ deviceId: 'INV-001' })
+const call = {
+  id: 'c1', type: 'function',
+  function: { name: 'listUnassignedAlarms', arguments: args },
+}
+const reply = { finish_reason: 'tool_calls', message: { content: null, tool_calls: [call] } }
+const step = parseStep(reply)
+assert.deepEqual(step, { kind: 'tool', id: 'c1', name: 'listUnassignedAlarms', argsJson: args })
+console.log(final, step)
+
+call.id = ''
+assert.throws(() => parseStep(reply), /BAD_CALL/)
+console.log('BAD_CALL checked')
+'@ | node --input-type=module
 ```
 
 <a id="d12"></a>

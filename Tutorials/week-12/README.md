@@ -102,7 +102,7 @@ node tests/restore.mjs
 if ($LASTEXITCODE -ne 0) { throw '从终端首个失败用例开始排查' }
 ```
 
-脚本用当前 Node 的绝对路径执行各步骤，在子进程里关闭答题模式和在线模型配置。先跑累计测试，再验证审批样本并重新评测，最后从指定文件创建新目录。输出 `RESTORE PASS` 才能使用这一次的结果。它不会把整棵工程打包。
+脚本用当前 Node 的绝对路径执行各步骤，在子进程里关闭答题模式和在线模型配置。先确认前十一周的 13 个必需测试文件都存在，缺一个就以 MISSING_TEST 停止。随后跑全部匹配的测试文件，再验证审批样本并重新评测，最后从指定文件创建新目录。输出 `RESTORE PASS` 才能使用这一次的结果。它不会把整棵工程打包。
 
 <details>
 <summary>对照代码 · tests/restore.mjs</summary>
@@ -123,7 +123,12 @@ function run(...args) {
 }
 
 const tests = (await readdir(join(root, 'tests'))).filter(f => f.endsWith('.test.mjs')).sort()
-assert.ok(tests.includes('interview.test.mjs') && tests.includes('terms.test.mjs'))
+const required = [
+  'agent', 'answer', 'budget', 'compare', 'deadline', 'interview', 'jobs',
+  'lookup', 'manual', 'provider', 'terms', 'timeline', 'workflow',
+]
+for (const name of required)
+  assert.ok(tests.includes(name + '.test.mjs'), 'MISSING_TEST: ' + name)
 run('--test', ...tests.map(f => 'tests/' + f))
 run('tests/snapshot.mjs')
 run('tests/brief.mjs')
@@ -147,7 +152,7 @@ console.log('RESTORE PASS', folder)
 
 </details>
 
-参考包预期 88 项通过，`verified WO-701 null`，开发集 20 题、两版各 19 题。末行给出 `reports/handoff-随机后缀`。只应看到 `HANDOFF.md`、`CHECK.txt` 和 `brief.html`。CHECK 记录的是测试**文件**数，终端里的 tests 才是测试**用例**数。仅展示这三个文件时无法修改源码，另保留完整 ZIP。
+参考包预期 88 项通过，`verified WO-701 null`，开发集 20 题、两版各 19 题。末行给出以 `reports/handoff-随机后缀` 结尾的本机绝对路径。只应看到 `HANDOFF.md`、`CHECK.txt` 和 `brief.html`。CHECK 记录的是测试**文件**数，终端里的 tests 才是测试**用例**数。文件清单无法发现有人删掉文件里的单个用例，仍要核对参考版 tests 与 pass 均为 88，fail、skipped 和 todo 均为 0。仅展示这三个文件时无法修改源码，另保留完整 ZIP。
 
 ### 第二次，模拟误拿旧快照
 

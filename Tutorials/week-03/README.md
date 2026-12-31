@@ -280,6 +280,8 @@ export function retrieve(site: string, alarm: Alarm, question: string, docs = ma
 node --input-type=module -e "import {retrieve} from './server/agent/manual.ts'; console.log(retrieve('A',{id:701,model:'PV-A',manual_version:'v2',code:'E17'},'数据不刷新'))"
 ```
 
+**再做一次范围检查。** 保留 A 型号和 v2，把调用中的站点从 A 换成 B。应为 NO_EVIDENCE，因为 B 站手册不能解释 A 型号。换回 A 站后再试改写。这个函数只过滤文档。前一步 listAlarms 对无权设备抛出的 FORBIDDEN 才是业务授权失败，不能混为一类。
+
 这是一套手写的精确过滤和关键词规则，没有向量模型。试问“E17 维修费是多少？”它可能召回 E17 原文，但原文并未回答费用。**召回正确片段和回答用户问题要分开评分。** 本周只展示经核验的引文，实际开放问答还需判断证据是否充分。把这道反例留给后续评测。
 
 **面试练习**　不看代码写出从 `solar.alarms` 关联 `solar.devices` 的查询。检查是否既带有设备条件，也带有服务端站点条件。给出“没有匹配行”不一定是“没有权限”的例子。
@@ -299,6 +301,8 @@ node --input-type=module -e "import {retrieve} from './server/agent/manual.ts'; 
 1. 模型可以申请某台设备，服务端仍要比较它与当前选择。站点来自受信任调用环境。
 2. 只有刚查出的告警才能进入第二个工具。手册版本从设备数据取得，模型无权指定。
 3. 最终对象只允许 alarmId、citation 和 quote。三者必须与本次结果一致。向调用方返回服务端保存的证据。对本练习刻意采用逐字引用，改写也会被拒绝。
+
+本周“转人工”的可执行边界是抛出 NO_EVIDENCE、CONFLICT 或 NO_MATCH，终止自动回答。调用方需要提示人工复核，目前没有自动派发给人的队列。第五周再给超范围问题加显式 handoff 返回值。
 
 按顺序新增下面三个文件，`tests/lab.mjs` 是离线模型替身和内存库入口，下周还会用它。
 

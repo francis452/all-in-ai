@@ -76,7 +76,7 @@ COMMIT;
 
 ### 写入前再看一次资料
 
-新增 `server/agent/workflow.ts`。今天写到 `createDraft` 结束即可，D23 阅读 `change` 的前半段，D24 看事务，D25 再看 `findOrder`。先把下面三个问题写在笔记中。
+新增 `server/agent/workflow.ts`。今天写到 `createDraft` 结束即可，D23 跑测试前要把 `change` 和 `findOrder` 都写完，测试文件加载时就会导入这两个函数。D24 再细读事务，D25 重点看 `findOrder`。先把下面三个问题写在笔记中。
 
 - 提交了正确的引用编号，但把原文改成“硬件已坏”，哪一步能发现？
 - 如果 701 已有工单，为什么生成草稿前还要查数据库？
@@ -223,17 +223,23 @@ export async function pending(db) {
 
 </details>
 
-如果按天手写、还没实现 change，先用下面这条命令独立验证建表，不需要导入 desks。预期得到 decisions、drafts。
+如果按天手写、还没实现 change，先用下面的脚本建表并生成 701 草稿。不要导入还依赖 change 的 desks。应先看到 decisions、drafts，再看到 701、draft、1 和 PV-A-v2-E17。草稿只在本次内存库内存在。
 
 ```powershell
 @'
-import { openLab } from './tests/lab.mjs'
+import { openLab, scripted } from './tests/lab.mjs'
+import { review } from './server/agent/review.ts'
+import { createDraft } from './server/agent/workflow.ts'
 import { readFile } from 'node:fs/promises'
 const db = await openLab()
 try {
   await db.exec(await readFile('tests/workflow.sql', 'utf8'))
   const sql = "SELECT table_name FROM information_schema.tables WHERE table_schema='solar' AND table_name IN ('decisions','drafts') ORDER BY table_name"
   console.table((await db.query(sql)).rows)
+  const user = { id: 'alice', site: 'A', role: 'operator' }
+  const evidence = await review(db, user, 'INV-001', 'E17', scripted)
+  const draft = await createDraft(db, user, evidence)
+  console.log(draft.alarm_id, draft.state, draft.version, draft.citation)
 } finally {
   await db.close()
 }
@@ -382,6 +388,27 @@ node --test --test-name-pattern='告警已恢复|审核记录失败' tests/workf
 ```
 
 预期两个测试通过。第一项模拟草稿产生后告警已恢复，建单前必须重新核对。第二项预期 PostgreSQL 错误码 `23514`，随后看到工单数 0、审核记录数 0、草稿仍 pending。测试的 finally 清除本次故障条件。
+
+再做一次无网络故障的顺序重放。保持同一个审核员、目标和版本，第二次应取回原单。下面的 pending 只操作刚创建的独立练习库。
+
+```powershell
+@'
+import { desk, pending, reviewer } from './tests/desks.mjs'
+import { change } from './server/agent/workflow.ts'
+const db = await desk()
+try {
+  const key = await pending(db)
+  for (let i = 0; i < 2; i++) {
+    const result = await change(db, reviewer, key, 'confirm')
+    console.log(result.orderId, result.replay)
+  }
+} finally {
+  await db.close()
+}
+'@ | node --input-type=module
+```
+
+预期 WO-701 false，随后 WO-701 true。D25 再让第一次响应丢失。
 
 **思考题**　如果页面禁用按钮，是否就能去掉唯一约束？不能。两个标签页、两个请求甚至两个进程都可能提交同一个告警。今天只验证单实例事务和唯一约束，独立 PostgreSQL 双会话测试安排在 [D32](../../ai-learning-roadmap-2027.md#week5)。
 

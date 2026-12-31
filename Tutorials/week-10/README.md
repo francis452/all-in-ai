@@ -10,7 +10,7 @@
 | [D65](#d65) | 35 分钟手写单工具循环 | 回填、拒绝、总超时三项 |
 | [D66](#d66) | 25 分钟 SQL | 一项测试，四组查询 |
 | [D67](#d67) | 20 分钟修复页面竞态 | 三种完成顺序全部通过 |
-| [D68](#d68) | 40 分钟设计人工流程 | 正常、拒绝、状态变化三项 |
+| [D68](#d68) | 40 分钟设计人工流程 | 正常、拒绝及多告警、状态变化三项 |
 | [D69](#d69) | 复测一道题和求职渠道 | 一条重答和一项决定，半天机动 |
 | [D70](#d70) | 休息 | 保留答题记录 |
 
@@ -287,7 +287,7 @@ export function latest() {
 
 **限时 40 分钟。** 实现 `assist(db, session, device, next)`。只处理示例问题“E17 是什么？”。本题假定练习库、站点授权、手册和审批服务可用，只有模型依赖可能中断。先读 [TS 17 §17.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)，在图上把模型服务划掉，看剩余哪部分仍有可靠来源。
 
-1. 先调用 `listAlarms` 验证会话与设备。没有告警抛 NO_ALARM，不能把越权设备送给模型。正常时返回 `lookup` 的结果。
+1. 先调用 `listAlarms` 验证会话与设备。没有告警抛 NO_ALARM，不能把越权设备送给模型。题面只有设备号，没有选定具体告警。若查到多条未建单告警，抛 MULTIPLE_ALARMS，交给用户先选定目标，不能直接把列表第一条当作用户的选择。正常时返回 `lookup` 的结果。
 2. 只将模型调用本身的 `UPSTREAM_503` 或 `TIMEOUT` 视为本题约定的故障。保留异常来源，禁止把所有异常都归为“服务忙”。未知错误、证据不符和权限问题继续抛出。
 3. 故障时重新查同一设备的可见告警，确认刚才那条仍在。期间已建单就抛 NOT_AVAILABLE。用 `retrieve` 核对手册，只返回 `{ kind: 'manual', cause, evidence }` 供人复核。不要自动写草稿或工单。
 4. 测试随后模拟操作员读证据、创建草稿并提交。另一名复核人才能确认。同一人按同一版本再次确认应取回原工单。
@@ -314,6 +314,7 @@ export async function assist(db: PGlite, session: Session, device: string, next:
   // 先验权，禁止把未授权设备交给外部服务。
   const visible = await listAlarms(db, session, device)
   if (!visible.length) throw new Error('NO_ALARM')
+  if (visible.length > 1) throw new Error('MULTIPLE_ALARMS')
   const question = 'E17 是什么？'
   let outage: Error | undefined
   const watch: Next = async (history, parent) => {
@@ -519,6 +520,8 @@ lab('D68 无会话、跨站、无告警和证据错误不走故障分支', async
   await assert.rejects(assist(db, operator, 'INV-003', never), /FORBIDDEN/)
   await assert.rejects(assist(db, operator, 'INV-002', never), /NO_ALARM/)
   await assert.rejects(assist(db, operator, 'INV-001', stop('BAD_CITATION')), /BAD_CITATION/)
+  await db.exec("INSERT INTO solar.alarms VALUES (707,'INV-001',now(),'E17','待复核')")
+  await assert.rejects(assist(db, operator, 'INV-001', never), /MULTIPLE_ALARMS/)
 })
 lab('D68 等待期间别人已建单，重新查询后停止', async (db) => {
   const outage = async () => {

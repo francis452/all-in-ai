@@ -290,6 +290,29 @@ INSERT INTO solar.orders(id,alarm_id,status) VALUES ('T-705',705,'待处理');
 
 </details>
 
+### 先数每站有多少告警
+
+运行下面的小查询。先不分日期，也不看工单。FROM 后的 d 是设备表的简称，a 是告警表的简称。GROUP BY 把相同站点的行放进同一组，每组只返回一行。AS total 给计数列取名，::int 把本例的小计数转为整数。
+
+```powershell
+@'
+import { openLab } from './tests/lab.mjs'
+import { readFile } from 'node:fs/promises'
+const db = await openLab()
+try {
+  await db.exec(await readFile('tests/report.sql', 'utf8'))
+  const sql = 'SELECT d.site, count(a.id)::int AS total '
+    + 'FROM solar.devices d LEFT JOIN solar.alarms a ON a.device_id = d.id '
+    + 'GROUP BY d.site ORDER BY d.site'
+  console.table((await db.query(sql)).rows)
+} finally {
+  await db.close()
+}
+'@ | node --input-type=module
+```
+
+应得 A 站 4 条、B 站 2 条、C 站 0 条。改用 INNER JOIN 时 C 站整行消失。恢复 LEFT JOIN 后把 count(a.id) 改成 count(*)，C 站变成 1，因为空设备仍有一行。理解这两种错误后，再把每组的标识从“站点”改成“站点和日期”。下文 WITH days 定义只有两行日期的临时结果，只在本条查询内有效。
+
 ### 先画结果的粒度
 
 最终一行代表一个站点的一天。先让设备与两天做 CROSS JOIN，再 LEFT JOIN 当天的告警，最后汇总到站点。即使 C 站一条告警也没有，它仍有两条占位行。因此 COUNT(*) 会多算，COUNT(a.id) 会跳过 NULL。
