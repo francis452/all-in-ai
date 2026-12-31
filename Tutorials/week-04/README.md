@@ -18,13 +18,37 @@
 
 ### 开工前
 
-连续学习就在第三周的工程目录操作。单独练习请解压[第三周对照包](../week-03/week-03.zip)到空目录，进入含 package.json 的目录后执行 `npm ci`。Node 24、npm 和 PowerShell 即可，不新增依赖。执行 `node tests/week3.mjs`，看到 SCRIPTED、701 和 PV-A-v2-E17 再继续。
+连续学习就在第三周的工程目录操作。Node 24、npm 和 PowerShell 即可，不新增依赖。执行 `node tests/week3.mjs`，看到 SCRIPTED、701 和 PV-A-v2-E17 再继续。
 
-本周只新增五个文件。D22～24 共用一个服务文件，下面按函数标明每天读到哪里。建议将完整代码折叠起来，先照表写判断条件，卡住时再对照。D23 和 D24 的 Node 命令复用同一组测试，按名称选出当天的实验。
+本周只新增五个文件。D22～24 共用一个服务文件，下面按函数标明每天读到哪里。先照表写判断条件，再看完整代码。D23 和 D24 的 Node 命令复用同一组测试，按名称选出当天的实验。
+
+**从 Markdown 接着写**　沿用[上周正文](../week-03/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 3 ./before-w4`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
+**先决定谁有写入权。** 前三周的最坏结果可能是一条错误说明，本周已经可能写出一张多余的工单。把“工具查到证据”“有人愿意提交”“经过授权批准”“工单实际存在”分成四个可以分别核对的事实。
+
+### 本周文件怎么接起来
+
+按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+
+- [D22](#d22)　`tests/workflow.sql`、`server/agent/workflow.ts`、`tests/desks.mjs`
+- [D23](#d23)　`tests/workflow.test.mjs`
+- [D26](#d26)　`tests/week4.mjs`
 
 <a id="d22"></a>
 
 ## D22 · 从证据到草稿，先决定谁能改什么
+
+### 为什么草稿要和工单分两张表
+
+草稿可以修改、退回再提交。工单代表批准之后正式产生的业务记录。分开存储后，列表里能保留一份编辑中的建议，同时让未建单告警继续出现。审核记录又是第三件事，它需要记住复核人看到的那一版正文。
+
+| 表 | 一行的含义 | 关键约束 |
+|---|---|---|
+| drafts | 某条告警目前最新的建议 | alarm_id 唯一，版本递增 |
+| decisions | 某人对某次提交的处理 | 同一告警同一待审版本最多一个结论 |
+| orders | 批准后要实际处理的任务 | 每条告警最多一张工单 |
+
+**画状态图的办法**　把状态写在圆圈里，把操作人和动作写在箭头上。先故意画一条“模型直接确认”的箭头，再问谁有资格写审核记录。模型没有受信任的操作员或审核员身份，因此这条路径应当删除。
 
 选读 [TS 20 §20.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md)。上周返回的三个字段足够用作起点。`alarmId` 是业务对象，`citation` 和 `quote` 是证据。新建独立的 `body` 保存人工编辑内容，不能用它覆盖证据。每次状态或正文改变都递增版本号。
 
@@ -43,8 +67,7 @@
 
 先复习第二周 `tests/solar-701.sql`。工单表已经有 `UNIQUE(alarm_id)`，只需再建草稿表和审核表。主键 `(alarm_id, reviewed_version)` 意味着一个待审版本只留下一个决定。驳回记录没有单号，批准记录必须有单号。
 
-<details>
-<summary>对照代码 · tests/workflow.sql</summary>
+#### 写入 `tests/workflow.sql`
 
 ~~~sql
 BEGIN;
@@ -72,8 +95,6 @@ CREATE TABLE IF NOT EXISTS solar.decisions (
 COMMIT;
 ~~~
 
-</details>
-
 ### 写入前再看一次资料
 
 新增 `server/agent/workflow.ts`。今天写到 `createDraft` 结束即可，D23 跑测试前要把 `change` 和 `findOrder` 都写完，测试文件加载时就会导入这两个函数。D24 再细读事务，D25 重点看 `findOrder`。先把下面三个问题写在笔记中。
@@ -82,8 +103,7 @@ COMMIT;
 - 如果 701 已有工单，为什么生成草稿前还要查数据库？
 - 为什么审核时还要核对当前的设备型号、手册版本和告警状态？
 
-<details>
-<summary>对照代码 · server/agent/workflow.ts</summary>
+#### 写入 `server/agent/workflow.ts`
 
 ~~~ts
 import type { PGlite } from '@electric-sql/pglite'
@@ -187,12 +207,9 @@ export async function findOrder(db: PGlite, user: Actor | null, alarmId: number)
 }
 ~~~
 
-</details>
-
 新增练习入口 `tests/desks.mjs`。它沿用第三周 `openLab()` 的无路径内存实例。`pending()` 在用例之间清空三张练习表，**只在这个专用临时库执行**。不要把它接到共享库。交互演示使用 `desk()` 创建新库，不调用清表辅助函数。
 
-<details>
-<summary>对照代码 · tests/desks.mjs</summary>
+#### 写入 `tests/desks.mjs`
 
 ~~~js
 import { readFile } from 'node:fs/promises'
@@ -220,8 +237,6 @@ export async function pending(db) {
   return target(result.version)
 }
 ~~~
-
-</details>
 
 如果按天手写、还没实现 change，先用下面的脚本建表并生成 701 草稿。不要导入还依赖 change 的 desks。应先看到 decisions、drafts，再看到 701、draft、1 和 PV-A-v2-E17。草稿只在本次内存库内存在。
 
@@ -252,6 +267,14 @@ try {
 
 ## D23 · 审核的是一个具体版本
 
+### 版本号是在保护审核人当时看见的内容
+
+两个窗口同时显示待审 v2。窗口甲把正文改掉了，数据库进入草稿 v3。窗口乙还拿着旧正文，如果只提交告警编号，服务器无法判断审核员究竟同意了哪份内容。于是客户端把它**看到的版本**也发回来。数据库当前版本不一致时返回 STALE，请人重新核对。
+
+三个检查要分开。身份检查决定此人能不能做这个动作，状态检查决定这一步现在允不允许，版本检查决定对方看到的是否仍是当前那一版。即使同一用户既能当作者也能当复核人，本例仍额外禁止同一个人审批自己提交的内容。
+
+按顺序在纸上填一次 v1 草稿 → v2 待审 → v3 驳回 → v4 修改 → v5 再次待审。批准 v5 后当前记录变成 v6，而审核表的 reviewed_version 仍是 5。
+
 选读 [TS 18 §18.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第18章-AI安全.md)。完成 `workflow.ts`。服务接口 `change(db, user, target, action, body?)` 接收测试环境提供的用户和请求目标。若以后接 HTTP，用户身份必须来自服务端会话。客户端只能提交告警、版本、动作和可编辑正文。
 
 **先讲一个冲突。** 审核员打开 pending v2。作者发现文字有误，修改成 draft v3。即使审核员的按钮仍然可点，请求里的 v2 也不再对应现在的正文。服务端在事务里锁住对应行，检查用户、站点、作者和版本后才允许变更。
@@ -266,8 +289,7 @@ try {
 
 新建测试文件，先跑前四项。读测试时把准备数据、触发动作、核对结果标成三段。每项用例先重新准备练习数据。
 
-<details>
-<summary>对照代码 · tests/workflow.test.mjs</summary>
+#### 写入 `tests/workflow.test.mjs`
 
 ~~~js
 import { test, after } from 'node:test'
@@ -357,8 +379,6 @@ test('响应丢失后按告警查回并重放，只有一张单', async () => {
 })
 ~~~
 
-</details>
-
 ```powershell
 node --test --test-name-pattern='草稿来自|禁止未登录|驳回与编辑|待审时改稿' tests/workflow.test.mjs
 ```
@@ -370,6 +390,16 @@ node --test --test-name-pattern='草稿来自|禁止未登录|驳回与编辑|�
 <a id="d24"></a>
 
 ## D24 · 三次写入要么全部成功，要么全部撤回
+
+### 用失败解释事务、锁与约束
+
+假设第一次写入成功，第二次写入失败。没有事务时，用户可能看到“工单已存在”，主管却找不到任何批准记录。事务把需要一起成立的修改放在同一个提交范围内，任一步抛错就回滚。
+
+- `FOR UPDATE` 让其他要修改同一行的事务等待，直到当前事务结束。拿到锁后仍要检查当前状态。
+- `UNIQUE` 在数据库层限制哪种重复记录能存在。即使另一路代码漏写判断也要受到约束。
+- 重放分支决定调用方重试时能否再次得到先前的成功结果。仅靠唯一约束，第二次请求只会碰到冲突。
+
+本周用一个内存实例观察提交与回滚。第五周再让两个独立会话真正争同一把锁。
 
 选读 [TS 17 §17.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。找到 confirm 分支，按顺序读下面三次写入。必须使用事务回调提供的 `tx`，才能把它们放进同一笔事务。
 
@@ -416,6 +446,16 @@ try {
 
 ## D25 · 工单已创建，调用方却收到错误
 
+### 一个超时，三种可能
+
+| 断点 | 数据库可能处于什么状态 | 调用方能确定什么 |
+|---|---|---|
+| 请求根本没到达 | 尚未写入 | 仅凭超时无法判断 |
+| 事务中途抛错 | 已有变更会回滚 | 收到明确错误后可以排查 |
+| 提交成功但响应丢失 | 工单已存在 | 按业务键查回才能确认 |
+
+幂等表示同一业务意图重复到达时，最终副作用不会增加。本练习把一次批准限定到告警、待审版本与审核人。授权先检查，再判断是不是同一笔已成功的确认。另一个审核人不能靠猜中编号复用别人的确认。
+
 运行这条命令前，先找到测试里的 `lost()`。看清抛错是在 `await change(...)` 返回之后。这里主动丢弃结果模拟传输失败，数据库已经提交。这个边界与昨天刚好相反。
 
 ```powershell
@@ -439,10 +479,15 @@ node --test --test-name-pattern='响应丢失' tests/workflow.test.mjs
 
 ## D26 · 亲自按一次确认，再按一次驳回
 
+### 三种 ID 各自回答什么
+
+`requestId` 把同一次终端演示的不同阶段串起来。`tool_call_id` 只负责配对工具申请与回执。`alarmId` 和审核版本标识业务对象，同一意图重试时请求号可以不同。不要拿一次请求的随机编号当作跨请求的业务唯一键。
+
+读阶段表时先找 cross-site。它标记失败反而说明越权尝试被拦截。再看 commit 和 replay，最后用工单行数证明只发生了一次写入。
+
 选读 [TS 16](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第16章-可观测性与LLMOps.md) 和 [TS 17 §17.3](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。新建下面的入口。它让同一条请求经过检索、起草、编辑、提交、跨站尝试和真实键盘输入。用一个 requestId 关联这次运行的阶段表。只使用脚本模型，Token 计为未知。计时覆盖表中明确包裹的阶段，不代表网络全链路延迟。
 
-<details>
-<summary>对照代码 · tests/week4.mjs</summary>
+#### 写入 `tests/week4.mjs`
 
 ~~~js
 import { createInterface } from 'node:readline/promises'
@@ -510,8 +555,6 @@ finally {
 }
 ~~~
 
-</details>
-
 ```powershell
 node tests/week4.mjs
 ```
@@ -535,7 +578,11 @@ node tests/week4.mjs
 
 ## D27 · 在干净目录做一次交付验收
 
-**第 1 小时**　解压[第四周完整对照包](./week-04.zip)到新的空目录，从其 package.json 所在目录开始。不要复用上一次的 node_modules 或 .nuxt。按顺序执行，每条命令成功再继续。
+### 分开验收行为和证据
+
+先重跑已有用例，再不看代码口述两个不同的失败。数据库拒绝第二次写入，应该看到三处一起回滚。响应丢失，应该看到一张已提交工单。两次界面都可能只显示“失败”，表中的结果才决定接下来能否重试。
+
+**第 1 小时**　在仓库根目录运行 `node Tutorials/from-markdown.mjs 4 ./demo-w04`，进入 demo-w04。也可以用自己保存的同版源码和锁文件。不要复用上一次的 node_modules 或 .nuxt。按顺序执行，每条命令成功再继续。
 
 ```powershell
 npm ci

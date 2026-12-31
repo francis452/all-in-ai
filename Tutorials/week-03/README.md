@@ -14,7 +14,7 @@ A 站的 INV-001 和 B 站的 INV-003 都报 E17。前一台的手册要求核�
 | [D20 独立验收](#d20) | 分开记录脚本测试和真实模型结果 |
 | [D21](#d21) | 休息 |
 
-继续在第二周完成版的项目目录操作。若从这里开始，解压[第二周对照包](../week-02/week-02.zip)到空目录，进入含 package.json 的那一层，使用 Node 24 和 npm 执行 `npm ci`。下文只加 9 个文件，不改原路由，不需要启动页面。每个折叠区都是完整文件。时间紧先做两条正常路径、一条拒绝路径，选读控制在每天一小时内。
+继续在第二周完成版的项目目录操作。下文只加 9 个文件，不改原路由，不需要启动页面。每个“写入”标题下都是完整文件。时间紧先做两条正常路径、一条拒绝路径，选读控制在每天一小时内。
 
 ```powershell
 node --test tests/agent.test.mjs
@@ -22,9 +22,36 @@ node --test tests/agent.test.mjs
 
 先确认上周 9 项通过。所有站点、告警和手册均为虚构。本周默认不联网调用模型。带 `--live` 的命令单独列在 D20。
 
+**从 Markdown 接着写**　沿用[上周正文](../week-02/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 2 ./before-w3`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
+**这周有两次“交接”。** 模型先把设备交给查告警的工具，再把已查到的告警交给查手册的工具。能提供依据的关键在于第二次查询只能使用第一次有权取得的结果。先在纸上标出这个约束，再看下面九个文件。
+
+### 本周文件怎么接起来
+
+按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+
+- [D15](#d15)　`server/agent/provider.ts`、`tests/provider.test.mjs`
+- [D16](#d16)　`server/agent/deadline.ts`、`tests/deadline.test.mjs`
+- [D18](#d18)　`server/agent/manual.ts`
+- [D19](#d19)　`server/agent/review.ts`、`tests/lab.mjs`、`tests/week3.mjs`
+- [D20](#d20)　`tests/manual.test.mjs`
+
 <a id="d15"></a>
 
 ## D15 · 怎样把脚本 next 换成模型接口
+
+### 适配器隔开了哪些变化
+
+第二周的 `next(history)` 像一个事先填好返回值的函数。线上服务则收 HTTP 请求，返回一个含有 choices 的对象。适配器只负责翻译这两套接口。这样无论是测试替身还是线上服务，循环都只拿到一个 choice。
+
+| 层次 | 输入 | 输出 | 不应承担 |
+|---|---|---|---|
+| provider | 密钥、模型名、工具定义 | 可复用的 next 函数 | 查业务库 |
+| next | history 和取消信号 | 一个 choice | 决定用户权限 |
+| parseStep | 未知结构的 choice | 工具申请或最终文本 | 发 HTTP 请求 |
+| review | 当前身份、设备、问题 | 已核验的证据 | 把密钥写进历史 |
+
+**先读闭包。** `provider(key, model, false, fakeFetch)` 返回的异步函数仍能访问创建它时的 key 与 model。测试注入 fakeFetch，就可以拆开请求体确认工具定义和消息历史，而不产生真实调用。参数声明告诉模型怎样提问，D10 的服务端校验仍须保留。
 
 选读 [TS 07 §7.2～7.6](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第07章-工具调用FunctionCalling.md)。翻到第二周 `runLoop` 的 `await next(history)`。循环只接收一个 choice。客户端需要把历史转换成 HTTP 请求，取出 `choices[0]`，然后让原有的 `parseStep` 继续处理。这样测试、真实接口可以共用同一条执行路径。
 
@@ -32,8 +59,7 @@ node --test tests/agent.test.mjs
 
 新增下列两个文件。先读 `withManual=false` 的分支，另一个分支留到 D19。函数的最后一个参数 `send` 默认是 fetch，测试里传入自己写的函数，不消耗模型额度。
 
-<details>
-<summary>对照代码 · server/agent/provider.ts</summary>
+#### 写入 `server/agent/provider.ts`
 
 ~~~ts
 function tool(name: string, key: string, type: string, description: string) {
@@ -77,10 +103,7 @@ export function provider(key: string, model: string, withManual = false, send = 
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/provider.test.mjs</summary>
+#### 写入 `tests/provider.test.mjs`
 
 ~~~js
 import { test } from 'node:test'
@@ -119,8 +142,6 @@ test('调用失败和空结果不当成无告警', async () => {
 })
 ~~~
 
-</details>
-
 ```powershell
 node --test tests/provider.test.mjs
 ```
@@ -133,6 +154,18 @@ node --test tests/provider.test.mjs
 
 ## D16 · 时间到了，操作真的停了吗
 
+### 超时、主动取消和底层资源是三件事
+
+把一次等待画成两条时间线。上面是业务代码等待 Promise，下面是网络或数据库操作。`Promise.race` 可以让上面那条线提前结束。下面那条线只有在实际执行者接收并处理 signal 时才可能提前停下。
+
+```text
+正常   开始 ─── 收到结果 ─ 清计时器
+超时   开始 ─── 到达期限 ─ TIMEOUT ─ 清理监听
+取消   开始 ─ 外部取消 ─ CANCELLED ─ 清理监听
+```
+
+外部取消来自调用者，例如换设备。内部期限来自本次工作允许的等待时长。bounded 建立子控制器把两者合在一起。遇到父信号已经取消时直接拒绝，连操作都不该启动。最后无论哪条路径赢，都必须清计时器和监听器。后面会看到，每步都有 15 秒并不意味着总请求只有 15 秒。
+
 选读 [TS 08 §8.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第08章-手写Agent循环ReAct.md)。昨天的请求有超时，今天再加入用户取消。先在纸上写下三条预期，再动手。等待结束、任务接到通知、底层工作真正退出是三个不同的观察点。
 
 | 条件 | 调用方结果 | 底层表现 |
@@ -141,8 +174,7 @@ node --test tests/provider.test.mjs
 | 外部控制器调用 abort | CANCELLED | 第二次使用同一个已取消信号，不得启动新任务 |
 | 任务忽略 signal | TIMEOUT | 调用方离开后它仍可能修改状态 |
 
-<details>
-<summary>对照代码 · server/agent/deadline.ts</summary>
+#### 写入 `server/agent/deadline.ts`
 
 ~~~ts
 export async function bounded<T>(
@@ -169,10 +201,7 @@ export async function bounded<T>(
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/deadline.test.mjs</summary>
+#### 写入 `tests/deadline.test.mjs`
 
 ~~~js
 import { test } from 'node:test'
@@ -207,8 +236,6 @@ test('不理会信号的任务仍会完成', async () => {
 })
 ~~~
 
-</details>
-
 ```powershell
 node --test tests/deadline.test.mjs
 ```
@@ -220,6 +247,12 @@ node --test tests/deadline.test.mjs
 <a id="d17"></a>
 
 ## D17 · 在看答案之前固定十道题
+
+### 样本里必须同时有问题、环境和期望
+
+只抄十句话无法重跑一次检索。同样的“E17 是什么”换了站点、设备或手册版本就可能改变标准答案。把一条样本写成 `会话 + 设备 + 原问 + 当时可见的手册 → 预期证据或拒绝原因`。期望先从固定业务资料人工填好，避免直接用被测函数给自己出答案。
+
+先手算 Q01 与 Q05。问句和目标设备一样，唯一变化是调用身份。若两者都返回同一条原文，就可以先查授权层，无需研究提示词。再比较 Q01 与 Q07。此时用户不变，资料环境改变，应在检索层解释差异。
 
 选读 [TS 13 §13.1～13.3](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第13章-RAG全链路实战.md)。这次直接把一个完整的告警条款当成一个片段，不把“适用条件”和“处理建议”切开。先自制四条手册资料，各有站点、型号、版本、告警码和正文。PV-A 对应 A 站，PV-B 对应 B 站。每个型号都留一份旧稿和一份当前稿。四条都使用 E17，让只按编号匹配的实现露出问题。
 
@@ -242,10 +275,22 @@ node --test tests/deadline.test.mjs
 
 ## D18 · 先限定能读的资料，再处理用户怎么问
 
+### 从 RAG 这个缩写还原到代码
+
+检索增强生成把资料查找放在回答之前。检索负责缩小候选范围，增强是把命中的依据随问题交给模型，生成负责组织输出。本项目把最后一步限定为返回编号和逐字引文，因此可以用精确断言检查。这个选择牺牲了自由改写能力，换来更容易复核的证据。
+
+| 失败类型 | 此时系统知道什么 | 下一步 |
+|---|---|---|
+| NO_EVIDENCE | 适用版本不存在 | 请求补充资料 |
+| CONFLICT | 同一条件存在多份候选 | 人工核对哪份有效 |
+| NO_MATCH | 有适用条款，但问题和条款不匹配 | 请求澄清问题 |
+| BAD_CITATION | 模型最后改动了证据 | 拒绝使用该回复 |
+
+向量相似度能帮助识别同义表达，无法授予其他站点的阅读权。当前样本按站点、型号、版本和代码过滤到唯一条款后，就没有多个合规段落可供排序。
+
 选读 [TS 13 §13.4、13.6](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第13章-RAG全链路实战.md)。第一步按会话站点和数据库给出的型号、版本、告警码过滤。没有候选就拒答，命中多个条款就转人工。第二步才检查问题。手册版本不匹配时，不靠“最像的句子”补空白。
 
-<details>
-<summary>对照代码 · server/agent/manual.ts</summary>
+#### 写入 `server/agent/manual.ts`
 
 ~~~ts
 import type { Alarm } from './alarms.ts'
@@ -272,8 +317,6 @@ export function retrieve(site: string, alarm: Alarm, question: string, docs = ma
 }
 ~~~
 
-</details>
-
 在 PowerShell 执行下面的小实验。第一次应得到 PV-A-v2-E17。把版本改成 v9，应得到 NO_EVIDENCE。单独删除“不刷新”的同义映射再运行，观察 NO_MATCH，随后恢复文件。
 
 ```powershell
@@ -289,6 +332,18 @@ node --input-type=module -e "import {retrieve} from './server/agent/manual.ts'; 
 <a id="d19"></a>
 
 ## D19 · 把两次只读调用连起来
+
+### 手动跟踪两轮工具调用
+
+先把模型的每一次返回写在纸上，再问它获得了哪些新信息。第一个工具的返回值是告警数组，第二个工具的输入却是单个告警编号。代码用 `alarms.find` 找回服务端的原始记录，型号与手册版本从这条记录取得。
+
+| 进入 next 时的历史长度 | 本轮行为 | 服务端要保留的状态 |
+|---:|---|---|
+| 1 | a1 请求查询当前设备 | 告警数组、已用调用编号 |
+| 3 | a2 请求 701 的手册 | 本轮 evidence 和已用业务参数 |
+| 5 | 返回证据对象 | 对照 alarmId、citation、quote 后才能结束 |
+
+把第二轮的 701 换成 702，即使它在库中真实存在，本次查询也没授权它。`UNSEEN_ALARM` 针对的是这次执行的范围。这个约束和模型是否遵守提示词无关。
 
 选读 [TS 08 §8.3～8.5](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第08章-手写Agent循环ReAct.md)。上周按设备编号去重只适合一个工具。今天把工具名与校验后的业务编号放在一起去重，另外检查调用 ID。先画一条合法历史，再为每个箭头标出什么值不能由模型决定。
 
@@ -306,8 +361,7 @@ node --input-type=module -e "import {retrieve} from './server/agent/manual.ts'; 
 
 按顺序新增下面三个文件，`tests/lab.mjs` 是离线模型替身和内存库入口，下周还会用它。
 
-<details>
-<summary>对照代码 · server/agent/review.ts</summary>
+#### 写入 `server/agent/review.ts`
 
 ~~~ts
 import type { PGlite } from '@electric-sql/pglite'
@@ -391,10 +445,7 @@ export async function review(
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/lab.mjs</summary>
+#### 写入 `tests/lab.mjs`
 
 ~~~js
 import { readFile } from 'node:fs/promises'
@@ -423,10 +474,7 @@ export async function scripted(history) {
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/week3.mjs</summary>
+#### 写入 `tests/week3.mjs`
 
 ~~~js
 import { review } from '../server/agent/review.ts'
@@ -447,8 +495,6 @@ finally {
 }
 ~~~
 
-</details>
-
 ```powershell
 node tests/week3.mjs
 ```
@@ -461,12 +507,15 @@ node tests/week3.mjs
 
 ## D20 · 用半天做可复核的验收
 
+### 一条失败怎样定位到具体层
+
+先看哪个断言错，再看最后一次成功的阶段。检索报错和模型篡改证据可能都没有最终答案，处理方法却截然不同。前者查资料范围，后者查核验与模型返回。阶段耗时取整可能为零，不代表没执行。把脚本模型回归和在线调用记录分栏，避免把外部接口未测写成模型正确。
+
 ### 第 1 小时 · 离线回归
 
 先对照 D17 的表，自己写 Q01 和 Q05，再补足其余测试。四条篡改与越权检查外加一次重复调用检查，共 15 项。失败时先查看具体错误码和 spans，别只看通过率。
 
-<details>
-<summary>对照代码 · tests/manual.test.mjs</summary>
+#### 写入 `tests/manual.test.mjs`
 
 ~~~js
 import { test, after } from 'node:test'
@@ -538,8 +587,6 @@ test('重复调用在执行前停止', async () => {
   assert.equal(spans.filter(s => s.stage === 'listUnassignedAlarms').length, 1)
 })
 ~~~
-
-</details>
 
 ```powershell
 node --test tests/manual.test.mjs
