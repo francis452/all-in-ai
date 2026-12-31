@@ -6,6 +6,7 @@
 - [第五周部署与并发](./Tutorials/week-05/README.md) · [第六周 Node.js 与 SQL](./Tutorials/week-06/README.md)
 - [第七周执行时间线](./Tutorials/week-07/README.md) · [第八周 Agent 评测](./Tutorials/week-08/README.md)
 - [第九周离线演示与求职复盘](./Tutorials/week-09/README.md) · [第十周限时技术面](./Tutorials/week-10/README.md)
+- [第十一周终面与机会比较](./Tutorials/week-11/README.md) · [第十二周项目交接](./Tutorials/week-12/README.md) · [第十三周复盘与下一步](./Tutorials/week-13/README.md)
 - [每周教程目录](./Tutorials/README.md) · [90 天学习与求职日历](./ai-learning-roadmap-2027.md) · [职业规划](./career-plan-2027.md)
 
 [练习工程](./projects/opsmind/)保持初始状态。每周完整实现和测试放在对应的对照包中，解压到单独目录即可复现。
