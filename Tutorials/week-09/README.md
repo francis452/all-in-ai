@@ -18,11 +18,27 @@
 
 **时间安排**　D57～60 每天先给求职留 3 小时，项目 3 小时，选读半小时，复盘 1.5 小时。D61 起求职和面试占 5 小时，项目与复盘各 90 分钟。遇到真实面试时直接使用对照包，把手写练习让给面试。选读 [TS 22 §22.2～22.5](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第22章-毕业设计与求职冲刺.md)，只核对作品集、简历和面试准备。
 
-**两种入口**　今天就有面试，先下载 [brief.html](./brief.html) 在本机浏览器打开，或保存[截图](./brief-1280.png)，直接跳到 [D62](#d62)。有时间再在空目录解压本周包，进入有根 package.json 的目录，使用 Node 24 和 PowerShell 执行 `npm ci`。从[第八周包](../week-08/week-08.zip)手写，基线为 71 项根测试，按文件名补齐以下六个文件。所有例子使用虚构数据，不需模型密钥。
+基线为第八周 71 项根测试。所有例子使用虚构数据，不需要模型密钥。没有现成截图也没关系，D57 会写出单页和截图生成脚本。
+
+**从 Markdown 接着写**　沿用[上周正文](../week-08/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 8 ./before-w9`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
+**把演示和个人记录隔离。** 前三个产物分别是离线 HTML、可选的浏览器截图和个人岗位汇总。演示素材只能读取虚构项目数据。求职统计由另一个脚本单独执行，只接收匿名快照。不要把两者合成一个能导出所有资料的按钮。
+
+### 本周文件怎么接起来
+
+按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+
+- [D57](#d57)　`tests/brief.mjs`、`labs/browser/brief.mjs`、`tests/jobs.example.json`、`tests/jobs.ts`、`tests/jobs.mjs`、`tests/jobs.test.mjs`
 
 <a id="d57"></a>
 
 ## D57 · 先拔掉网络，再检查项目能否讲清
+
+### 什么样的网页能直接拿去断网演示
+
+第七周的动态页面依赖 Nuxt 路由和会话，单独保存浏览器 HTML 未必能恢复。这里改用构建时生成静态页面。Node 先读样本、运行评测、核对关键断言，再把需要展示的数据写进一份包含样式的 HTML。打开文件时无需执行前端请求。
+
+有两个容易忽视的边界。第一，状态快照只记录生成时的事实，不能替代实时查询。第二，模板中插入手册文本时要把尖括号等当作普通字符处理。留意 escape 放在哪里，思考假设手册中出现 `<button>` 字样，为什么浏览器应该显示文字而非按钮。
 
 ### 第一轮，做出可以独立打开的证据
 
@@ -30,8 +46,7 @@
 
 `tests/brief.mjs` 从固定样本取审批结果，重跑第八周的开发集，检查变化题号后才写 HTML。页面没有外链脚本、图片、字体或接口。顶部的 A、B 指站点，底部的 A、B 指两种回答策略，两组实验相互独立。题集或策略改过时，先确认实测结果，再同步修改断言与解释，不能沿用旧截图。
 
-<details>
-<summary>对照代码 · tests/brief.mjs</summary>
+#### 写入 `tests/brief.mjs`
 
 ~~~js
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -95,8 +110,6 @@ finally {
 }
 ~~~
 
-</details>
-
 ```powershell
 node tests/snapshot.mjs
 if ($LASTEXITCODE -ne 0) { throw '先核对第四周审批逻辑和快照' }
@@ -111,12 +124,46 @@ if ($LASTEXITCODE -ne 0) { throw '评测与讲稿不一致，先查报告' }
 2. 为什么 B 站没有工单？样本中复核人驳回了该次申请。不能根据 B 站的手册内容推断它一定应被驳回。
 3. 为什么仍保留错题？同分可能掩盖故障。Q03 暴露同义表达被拒，Q11 暴露正确原文答非所问。
 
+### 核对生成结果
+
+下面是本周脚本生成的完整静态页。它是输出样本，无需存回源码目录。即使手边没有 Node，也能把代码块保存为 UTF-8 的 `brief.html` 本地查看。修改了上游实验时，以重新运行的结果为准。
+
+~~~html
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>告警复核 · 离线演示</title>
+<style>
+body{margin:0;background:#f1f5f3;color:#153f39;font:17px/1.6 system-ui,sans-serif}
+main{max-width:960px;margin:4vh auto;padding:0 4vw}
+header,section{padding:20px 24px;border-radius:16px;background:#103e38;color:white}
+small{color:#b1efcd;letter-spacing:.1em}h1{font-size:clamp(24px,4vw,36px);margin:6px 0}
+h2{font-size:21px;margin:0 0 10px}p{margin:4px 0}ol{margin:0;padding-left:26px}
+div{display:grid;gap:16px;grid-template-columns:1fr 1fr;margin:16px 0}
+article{padding:20px 24px;background:white;border-radius:16px;border-top:5px solid #18856a}
+article+article{border-color:#bd7b27}li::marker{color:#477970;font-weight:bold}
+section{background:#dbeae3;color:#153f39}footer{font-size:14px;margin:16px 0}
+@media(max-width:680px){div{grid-template-columns:1fr}main{margin:12px auto}}
+@media print{main{margin:0}header,section,small{background:white;color:black}}
+</style>
+<main>
+<header><small>OPSMIND / 个人练习 · 离线快照</small>
+<h1>同一告警码，两个审批结果</h1>
+<p>站点授权 → 告警查询 → 手册原文 → 人工复核 → 工单核对</p></header>
+<div><article><h2>A 站 · WO-701</h2><ol><li>查询设备 INV-001</li><li>查到告警 701</li><li>引用 PV-A-v2-E17</li><li>采集数据过期，核对最近采集时间并交运维复核。</li><li>已提交人工复核</li><li>已创建 WO-701</li></ol></article><article><h2>B 站 · 未建单</h2><ol><li>查询设备 INV-003</li><li>查到告警 702</li><li>引用 PV-B-v2-E17</li><li>通信记录不完整，核对网关日志并交运维复核。</li><li>已提交人工复核</li><li>已驳回，未建单</li></ol></article></div>
+<section><h2>开发集 · 策略 A 通过 19/20，策略 B 通过 19/20</h2>
+<p>Q03 · “数据不刷新”有依据，策略 B 却转给人工。</p>
+<p>Q11 · “修 E17 费用多少？”缺报价依据，策略 B 正确转人工。</p></section>
+<footer>虚构光储数据 · 审批回放与评测是两项独立实验 · 脚本模型与固定规则 · 未连接真实设备或线上模型</footer>
+</main></html>
+~~~
+
 ### 第二轮，验证离线展示并留截图
 
 本机有 Edge 时，复用第七周独立的浏览器依赖。先联网安装依赖，再运行检查。测试在离线浏览器上下文打开本地文件，检查关键字、十二行步骤和横向溢出。它不会改动系统网络设置。
 
-<details>
-<summary>对照代码 · labs/browser/brief.mjs</summary>
+#### 写入 `labs/browser/brief.mjs`
 
 ~~~js
 import { chromium } from 'playwright-core'
@@ -149,8 +196,6 @@ finally {
 }
 ~~~
 
-</details>
-
 ```powershell
 npm ci --prefix labs/browser --ignore-scripts
 node labs/browser/brief.mjs
@@ -162,8 +207,7 @@ node labs/browser/brief.mjs
 
 先用样本算一次。每个公司岗位组合分配一个匿名编号，重复沟通更新原行。`date` 是首次正式投递日，`stage` 是截至盘点日到过的最远阶段。只统计匹配且确实投递的岗位。站内自动招呼没有后续沟通才记“自动招呼”。进入下一轮后即使最终未录用，仍算进入过下一轮。
 
-<details>
-<summary>对照代码 · tests/jobs.example.json</summary>
+#### 写入 `tests/jobs.example.json`
 
 ~~~json
 [
@@ -178,12 +222,9 @@ node labs/browser/brief.mjs
 ]
 ~~~
 
-</details>
-
 取 2 月 26 日为截止日，2 月 19 日已经满七天，2 月 22 日先单列。先算七个成熟样本中有几次有效回复。晋级率的分母再减去首轮技术面仍在等结果的岗位。固定税前月薪按元填，未确认填 `null`。月薪档位和奖金不要相加。
 
-<details>
-<summary>对照代码 · tests/jobs.ts</summary>
+#### 写入 `tests/jobs.ts`
 
 ~~~ts
 const stages = ['未回', '自动招呼', '沟通', '面后待定', '面后结束', '下一轮']
@@ -252,10 +293,7 @@ export function summarize(input: unknown, asOf: string, by = 'week') {
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/jobs.mjs</summary>
+#### 写入 `tests/jobs.mjs`
 
 ~~~js
 import { readFile } from 'node:fs/promises'
@@ -274,10 +312,7 @@ catch {
 }
 ~~~
 
-</details>
-
-<details>
-<summary>对照代码 · tests/jobs.test.mjs</summary>
+#### 写入 `tests/jobs.test.mjs`
 
 ~~~js
 import assert from 'node:assert/strict'
@@ -314,8 +349,6 @@ test('拒绝重复岗位、错误日期、额外字段和非法薪资', () => {
 })
 ~~~
 
-</details>
-
 ```powershell
 node --test tests/jobs.test.mjs
 node tests/jobs.mjs 2027-02-26 all
@@ -343,6 +376,10 @@ node tests/jobs.mjs 2027-02-26 week $mine
 
 ## D58 · 把一次没答好的面试压缩到两分钟
 
+### 一个可信的面试答案如何组织
+
+先把事实、推断和未验证假设各写一行。例如数据库有一张 WO-701 是可查事实。根据这张单推断本次提交成功，还要核对业务键和审核记录。从同一个进程里重复调用成功，推断并发也安全，则缺少并发实验。每讲到一个结论，都能指出它具体来自哪个用例，答案才经得起追问。
+
 从笔记里挑一个让你停顿、说不清证据或被连续追问的问题。没有真实面试就用下面的模拟题。先不看答案录一遍，再打开 `server/agent/workflow.ts` 搜索 `reviewed_version` 和 `replay`。
 
 **模拟题**　复核人确认后浏览器断网，再按一次确认会不会生成两张工单？
@@ -360,6 +397,10 @@ node tests/jobs.mjs 2027-02-26 week $mine
 <a id="d59"></a>
 
 ## D59 · 什么值得在面试前修
+
+### 为什么“我的电脑能打开”还不够
+
+把故障分成产物和环境两层。静态页在其他浏览器里也写错工单号，就先查生成器和样本。如果同一文件可以打开，而本机交互无法启动，再查依赖、端口、服务端环境。先做最便宜的区分实验，避免为了一个已知端口冲突重新安装整套依赖。
 
 给自己 30 分钟，从项目根目录执行下面三条命令。失败只修妨碍展示或造成错误结论的问题。保存最小失败输入，修完跑原命令。新的动画、换框架和调主题都可以等。
 
@@ -382,6 +423,12 @@ node tests/jobs.mjs 2027-02-28 period
 
 ## D60 · 三月第一天，先处理最接近下一步的机会
 
+### 把投递看成不同时间进入流程的一组记录
+
+今天投出去的岗位还没有一周前的岗位那么多时间得到回复。如果把两者全部放进同一个分母，新投递可能让回复率暂时下降。脚本按投递日划分学习周，把观察期不足七天的记录单列。这个选择只为让复盘口径一致，七天未回复也不能推断为淘汰。
+
+同一岗位只保留一行，阶段记录截至当天走到的最远一步。于是 reached tech 的岗位也一定算有效回复。想知道某一轮**用了几天**，还需要每一步实际发生的时间，现有快照无法还原。
+
 **先排优先级。** 找出已经有技术面、后续轮次或约定反馈日的机会。按下一次明确动作排序。对每个职位核对工作地点、固定税前月薪、负责模块、下一轮内容、最早到岗时间和反馈日期。苏州优先。上海单列到岗频率、通勤或住宿成本和岗位职责，固定月薪 20K 及以上的目标单独保留。
 
 可自行改写下面这段跟进稿。只保留真实信息，没有承诺过反馈时间就删去对应句子。
@@ -403,6 +450,30 @@ node tests/jobs.mjs 2027-02-28 period
 
 ## D61 · 90 分钟只做一道与目标团队相关的题
 
+### 用一个完整小例子练分母选择
+
+要回答“沟通过的岗位有多少走到了技术面”，分母是 replied。要回答“投递过的岗位有多少走到了技术面”，分母是 total。两者可能相差很大。下面先做一个**不改主项目**的可运行实验，借用原来的 summarize。直接在工程根目录粘贴。
+
+```powershell
+@'
+import assert from 'node:assert/strict'
+import sample from './tests/jobs.example.json' with { type: 'json' }
+import { summarize } from './tests/jobs.ts'
+function conversion(input) {
+  const row = summarize(input, '2027-02-26', 'all').rows[0]
+  if (!row || row.replied === 0) return '待观察'
+  return row.tech + '/' + row.replied
+}
+assert.equal(conversion(sample), '4/5')
+assert.equal(conversion([sample[1]]), '待观察')
+assert.equal(conversion([]), '待观察')
+console.log('投递转面', summarize(sample, '2027-02-26', 'all').rows[0].技术面率)
+console.log('沟通转面', conversion(sample))
+'@ | node --input-type=module
+```
+
+预期 4/7 和 4/5。再把 2 月 22 日的记录移入成熟范围，先判断哪个分母变化。没有回复的集合得不到可用比例，应显示待观察。
+
 取最近两三份真正愿意去的岗位说明和面试笔记。先划出明确的硬条件，再选一行。没有证据指向新栈时，建议选 SQL 行，为第十周铺路。
 
 | 目标岗位 | 具体改动 | 反例与收工标准 |
@@ -419,6 +490,10 @@ node tests/jobs.mjs 2027-02-28 period
 <a id="d62"></a>
 
 ## D62 · 半天，练出可随时中断的两段演示
+
+### 三分钟演示与五分钟系统设计的区别
+
+演示要让人看见一次输入产生什么输出，以及失败后用户还能做什么。系统设计要解释哪一层持有数据、哪些状态可以丢、哪里真正改变业务记录。前者从场景开始，后者从约束开始。两者都可以用 701 举例，但不能把静态演示当成在线写入。
 
 **第 1 小时**　从空白纸开始。第一分钟画出人和服务，第二分钟补站点范围和工具返回，第三分钟连接手册、引用和草稿，第四分钟画人工确认和重放，最后一分钟标出超时、拒绝及离线回放。每画一条写入箭头，就说出操作人和前置条件。
 
