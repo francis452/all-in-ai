@@ -1,0 +1,95 @@
+# 周教程选读与验收
+
+[周教程目录](./README.md) · [逐日任务](../ai-learning-roadmap-2027.md)
+
+按周进入正文，遇到问题再打开对应的 TS 选读。第 3 周起为后续课程提纲。
+
+<a id="ask"></a>
+
+## 第一周｜回答有依据吗
+
+[进入第一周](./week-01/README.md) · [D05 取消与乱序](./week-01/README.md#d05) · [D06 模拟十题](./week-01/README.md#d06)
+
+<a id="loop"></a>
+<a id="solar"></a>
+
+## 第二周｜手写只读工具循环
+
+[进入第二周](./week-02/README.md) · [D09 光伏案例](./week-02/README.md#d09) · [练习数据](./solar-701.sql)
+
+<a id="rag"></a>
+
+## 第三周｜给出可核对的手册依据
+
+[日历 D15～21](../ai-learning-roadmap-2027.md#week3)
+
+1. **D15～16** 给第二周的 next 函数接模型服务，声明只读工具，传入 history，取 choices[0]。先用一条查询验证 INV-001，接第二个工具前将去重键改成工具名和规范化参数的组合，并把最终编号校验扩展为告警和引用两项。保存脱敏的工具名、调用 ID、数据库返回的 701 和最终回答。用延迟工具验证超时和取消。没有可用接口时继续使用脚本响应。
+2. **D17～18** 读 [TS 13 §13.1～13.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第13章-RAG全链路实战.md)。给 PV-A 和 PV-B 各写 v1、v2 两份短手册。PV-A-v2-E17 写“采集数据过期，核对最近采集时间并交运维复核”。旧版本和其他型号设置不同说明。先写 10 个问题的期望证据，覆盖改写、过期版本、无证据和越权。片段保留编号、站点、适用型号和版本。过滤后才做关键词排序。
+3. **D19** 读 [TS 13 §13.6、13.8](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第13章-RAG全链路实战.md)。增加 `searchManual` 工具。由服务端用已授权的 701 查出设备、型号和版本，只能引用 PV-A-v2-E17。返回引用编号时，服务端须核对编号属于本次结果，还要抽查原文是否支持结论。无匹配、版本冲突、无访问权限分别测试。本周先做自己的 10 题。
+
+**D20 分开验收。** 先看一次真实模型是否发出工具请求、收到正确编号的回执并据此回答。只有脚本响应时写“真实工具调用未测”并注明原因。再用 10 题记录预期证据、命中、引用、拒答和最先失败的环节。错误案例区分搜错手册与读错原文。
+
+<a id="approve"></a>
+
+## 第四周｜让工单只在人工确认后创建一次
+
+[日历 D22～28](../ai-learning-roadmap-2027.md#week4) · [幂等参考实现](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/code/src/reliability/ledger.ts)
+
+- **D22～23** 读 [TS 20 §20.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md) 和 [TS 18 §18.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第18章-AI安全.md)。模型只生成建议，用户编辑后提交待确认。确认接口重新核对身份、站点、版本和状态。已驳回或被修改的草稿不能沿用旧确认。 在 `solar` 练习库为 701 增加草稿版本、确认记录及审核人，继续使用 D10 的站点权限规则。
+- **D24～25** 读 [TS 17 §17.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。沿用每条告警最多一张工单的业务假设。事务内同时写工单、确认记录和草稿状态，数据库唯一约束防重复。断网后先按业务键查结果。内存或 JSON 日志只能演示思路。
+- **D26～27** 读 [TS 16](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第16章-可观测性与LLMOps.md) 的调用追踪和 [TS 17 §17.3](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)。同一请求串联模型、工具和渲染事件。记录一次超时和一次成功，缺用量数据时标未知。用干净目录跑安装、测试和构建。
+
+**D27 演示**　先查 701 和 PV-A-v2-E17，人工确认后重放相同请求。`SELECT count(*) FROM solar.orders WHERE alarm_id = 701` 应为 1，未建单列表里不再有 701。重新演示请用新的练习库。D32 再在独立 PostgreSQL 实例中做双会话测试，单进程重放只证明重复请求处理。
+
+<a id="ship"></a>
+
+## 第五周｜交付可复现版本，按需接 MCP
+
+[日历 D29～35](../ai-learning-roadmap-2027.md#week5) · [TS 19](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第19章-部署与上线.md) · [TS 09 §9.1、9.2、9.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第09章-MCP协议.md)
+
+D29～30 固定一份可用版本。README 写运行环境、安装命令、模拟入口、真实模式所需的变量名、演示问题、测试步骤和已知限制。3 分钟视频分配给业务问题 30 秒、工具与引用 80 秒、拒绝或恢复 50 秒、个人实现范围 20 秒。
+
+D31～32 用另一目录复现，按同一套样例完成建单，核对 701 只对应一张工单。D33～34 优先补面试短板。仅当岗位需要且主流程稳定时，给原只读函数加一个本地 MCP 适配层。客户端列出工具后请求 INV-001，对比直接调用的结果和拒绝逻辑。不要让模型指定连接身份。若时间紧，保留本地函数即可。
+
+<a id="backend"></a>
+
+## 第六周｜补 Node 和数据库基础
+
+[日历 D36～42](../ai-learning-roadmap-2027.md#week6)
+
+对同一接口复现慢模型、慢查询、客户端取消。用时间戳区分等待与 CPU 计算。SQL 按 SELECT、WHERE、JOIN、GROUP BY、排序、索引、事务的顺序练，每条查询先手算一组。对设备无告警、同一秒两条告警、已恢复但无工单各加一个样本。验收时关掉教程写出第二周的查询，解释索引选择和并发确认。
+
+<a id="ui"></a>
+
+## 第七周｜把执行过程做成可靠的前端交互
+
+[日历 D43～49](../ai-learning-roadmap-2027.md#week7) · [TS 14](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第14章-上下文工程与记忆系统.md) · [TS 20 §20.1～20.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md)
+
+把用户可见时间线与送回模型的历史分开。按请求编号和事件序号去重，终态后到达的旧事件不覆盖结果。换账号后不能看到前一人的摘要和草稿。录一段中途断网、重新进入并核对工单状态的演示。只在目标职位明确需要时，用 React 重做这一个组件。
+
+<a id="eval"></a>
+
+## 第八周｜用同一组题比较改动
+
+[日历 D50～56](../ai-learning-roadmap-2027.md#week8) · [TS 15 §15.6～15.9](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第15章-评测体系.md)
+
+先从 10 题扩到 20 题，另留 5 道新题做盲测。用 TypeScript 对照两个版本。固定样本、输入权限、判定标准和模型配置。先看两个版本都测过的题，再列新增失败、恢复通过、执行异常和未测。工具权限用确定性断言，回答是否有依据按原文复核。留出题在规则固定后单跑，不用来调提示词。讲清一次实际取舍，如减少无依据回答时多拒答了几道可答题。
+
+**有余力再做向量对照。** 读 [TS 12 §12.1～12.3、12.7](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/04-RAG篇/第12章-Embedding与向量数据库.md)。用“采集过期”和“多久没收到新数据”比较关键词与内存向量检索。两组题和可见文档一致。记录前 3 条是否包含期望片段。先不搭第二个数据库。
+
+<a id="review"></a>
+
+## 第九至十三周｜按面试反馈选学
+
+[日历 D57～90](../ai-learning-roadmap-2027.md#week9) · [TS 22 §22.2～22.5](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第22章-毕业设计与求职冲刺.md)
+
+准备三个版本的介绍。60 秒讲光储业务和你过去真实承担的部分。3 分钟演示个人项目。10 分钟白板画出从用户输入、授权、工具回填到人工确认的全过程。每次面试后记下原问题、当时的回答、遗漏、怎样用代码或数据核实，下一次先练最薄弱的一题。
+
+| 外部课其余内容 | 何时再读 |
+|---|---|
+| [TS 06](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第06章-AI编程工具方法论.md) 编程工具 | 需要解释怎样审查 AI 生成代码时，对照一条真实回归测试 |
+| [TS 10](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第10章-Agent框架实战.md) 框架 | 岗位指定框架时，用同一组测试替换一次手写循环 |
+| [TS 11](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第11章-多Agent系统.md) 多 Agent | 能明确指出单 Agent 的限制且目标岗位需要时 |
+| [TS 21](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第21章-多模态与选修专题.md) 多模态 | 岗位涉及图纸、仪表截图识别时 |
+
+[返回日历](../ai-learning-roadmap-2027.md)
