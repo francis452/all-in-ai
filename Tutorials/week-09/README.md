@@ -161,7 +161,7 @@ section{background:#dbeae3;color:#153f39}footer{font-size:14px;margin:16px 0}
 
 ### 第二轮，验证离线展示并留截图
 
-本机有 Edge 时，复用第七周独立的浏览器依赖。先联网安装依赖，再运行检查。测试在离线浏览器上下文打开本地文件，检查关键字、十二行步骤和横向溢出。它不会改动系统网络设置。
+本机有 Edge 时，复用[第七周 D47](../week-07/README.md#d47) 的 `labs/browser/package.json`。手写时若跳过了 D47，请先建 `labs/browser` 并保存那份依赖清单，再写下面的文件。先联网安装依赖，再运行检查。测试在离线浏览器上下文打开本地文件，检查关键字、十二行步骤和横向溢出。它不会改动系统网络设置。
 
 #### 写入 `labs/browser/brief.mjs`
 
@@ -197,7 +197,12 @@ finally {
 ~~~
 
 ```powershell
-npm ci --prefix labs/browser --ignore-scripts
+if (Test-Path -LiteralPath labs/browser/package-lock.json) {
+  npm ci --prefix labs/browser --ignore-scripts
+} else {
+  npm install --prefix labs/browser --ignore-scripts
+}
+if ($LASTEXITCODE -ne 0) { throw '浏览器依赖安装失败' }
 node labs/browser/brief.mjs
 ```
 

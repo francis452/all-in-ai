@@ -243,12 +243,33 @@ lab('D68 无会话、跨站、无告警和证据错误不走故障分支', async
   await db.exec("INSERT INTO solar.alarms VALUES (707,'INV-001',now(),'E17','待复核')")
   await assert.rejects(assist(db, operator, 'INV-001', never), /MULTIPLE_ALARMS/)
 })
-lab('D68 等待期间别人已建单，重新查询后停止', async (db) => {
-  const outage = async () => {
-    await db.exec("INSERT INTO solar.orders(id,alarm_id,status) VALUES ('WO-701',701,'待处理')")
-    throw new Error('UPSTREAM_503')
+lab('D68 等待期间新增、替换或已处理告警，重新查询后停止', async (db) => {
+  // 在模型的第一轮或最后一轮改变数据。每种情况结束后回滚到同一份样本。
+  const add = "INSERT INTO solar.alarms VALUES (703,'INV-001',now(),'E17','待复核')"
+  const close = "INSERT INTO solar.orders(id,alarm_id,status) VALUES ('WO-701',701,'待处理')"
+  for (const fail of [false, true]) {
+    for (const [turn, sql, reason] of [
+      [1, add, /MULTIPLE_ALARMS/],
+      [1, close + ';' + add, /NOT_AVAILABLE/],
+      [1, close, /NOT_AVAILABLE/],
+      [5, close, /NOT_AVAILABLE/],
+    ]) {
+      await db.exec('BEGIN')
+      try {
+        const next = async (history) => {
+          if (history.length === turn) {
+            await db.exec(sql)
+            if (fail) throw new Error('UPSTREAM_503')
+          }
+          return scripted(history)
+        }
+        await assert.rejects(assist(db, operator, 'INV-001', next), reason)
+      }
+      finally {
+        await db.exec('ROLLBACK')
+      }
+    }
   }
-  await assert.rejects(assist(db, operator, 'INV-001', outage), /NOT_AVAILABLE/)
 })
 ~~~
 
@@ -483,9 +504,9 @@ export function latest() {
 
 **限时 40 分钟。** 实现 `assist(db, session, device, next)`。只处理示例问题“E17 是什么？”。本题假定练习库、站点授权、手册和审批服务可用，只有模型依赖可能中断。先读 [TS 17 §17.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/05-工程化篇/第17章-可靠性与成本工程.md)，在图上把模型服务划掉，看剩余哪部分仍有可靠来源。
 
-1. 先调用 `listAlarms` 验证会话与设备。没有告警抛 NO_ALARM，不能把越权设备送给模型。题面只有设备号，没有选定具体告警。若查到多条未建单告警，抛 MULTIPLE_ALARMS，交给用户先选定目标，不能直接把列表第一条当作用户的选择。正常时返回 `lookup` 的结果。
+1. 先调用 `listAlarms` 验证会话与设备。没有告警抛 NO_ALARM，不能把越权设备送给模型。题面只有设备号，没有选定具体告警。若查到多条未建单告警，抛 MULTIPLE_ALARMS，交给用户先选定目标，不能直接把列表第一条当作用户的选择。记住初查的告警编号。正常分支拿到 `lookup` 结果后再查一次，编号、手册引用与原文仍匹配才能返回。
 2. 只将模型调用本身的 `UPSTREAM_503` 或 `TIMEOUT` 视为本题约定的故障。保留异常来源，禁止把所有异常都归为“服务忙”。未知错误、证据不符和权限问题继续抛出。
-3. 故障时重新查同一设备的可见告警，确认刚才那条仍在。期间已建单就抛 NOT_AVAILABLE。用 `retrieve` 核对手册，只返回 `{ kind: 'manual', cause, evidence }` 供人复核。不要自动写草稿或工单。
+3. 两条路径都要重新查同一设备。现在有多条就抛 MULTIPLE_ALARMS，只剩别的编号或没有告警都抛 NOT_AVAILABLE。用 `retrieve` 核对手册。正常分支返回复核后的 `{ kind: 'citation', evidence }`，只有上述模型故障才返回 `{ kind: 'manual', cause, evidence }` 供人复核。不要自动写草稿或工单。
 4. 测试随后模拟操作员读证据、创建草稿并提交。另一名复核人才能确认。同一人按同一版本再次确认应取回原工单。
 
 ```powershell
@@ -511,6 +532,14 @@ export async function assist(db: PGlite, session: Session, device: string, next:
   if (!visible.length) throw new Error('NO_ALARM')
   if (visible.length > 1) throw new Error('MULTIPLE_ALARMS')
   const question = 'E17 是什么？'
+  const initialId = visible[0]!.id
+  async function recheck() {
+    const current = await listAlarms(db, session, device)
+    if (current.length > 1) throw new Error('MULTIPLE_ALARMS')
+    const alarm = current[0]
+    if (!alarm || alarm.id !== initialId) throw new Error('NOT_AVAILABLE')
+    return alarm
+  }
   let outage: Error | undefined
   const watch: Next = async (history, parent) => {
     try {
@@ -522,19 +551,29 @@ export async function assist(db: PGlite, session: Session, device: string, next:
     }
   }
   try {
-    return await lookup(db, session, device, question, watch)
+    const result = await lookup(db, session, device, question, watch)
+    const alarm = await recheck()
+    if (result.kind === 'citation') {
+      const fresh = retrieve(session.site, alarm, question)
+      if (result.evidence.alarmId !== initialId || result.evidence.citation !== fresh.citation
+        || result.evidence.quote !== fresh.quote) throw new Error('NOT_AVAILABLE')
+    }
+    return result
   }
   catch (e) {
-    if (!outage || e !== outage) throw e
-    // 再查当前可见数据，防止模型等待期间工单已经创建。
-    const current = await listAlarms(db, session, device)
-    const alarm = current.find(a => a.id === visible[0]!.id)
-    if (!alarm) throw new Error('NOT_AVAILABLE', { cause: e })
+    if (!outage || e !== outage) {
+      // 首次查询成功后，工具再次查询时可能已没有待处理告警。
+      if (e instanceof Error && e.message === 'NO_ALARM') await recheck()
+      throw e
+    }
+    const alarm = await recheck()
     const evidence = retrieve(session.site, alarm, question)
     return { kind: 'manual' as const, cause: outage.message, evidence }
   }
 }
 ~~~
+
+**读懂测试中的时序**　第一次查询只有 701。测试在模型第一次选工具（历史长度 1）或准备给最终回答（长度 5）时插入另一条告警、给原告警建单，或同时做这两件事。每组都跑正常与故障两条路径。只看数量会漏掉“701 变成 703”，只查 701 还在不在会漏掉“701 和 703 同时出现”。测试在同一个练习库事务里安排事件顺序，跑完回滚。这里验证的是检查时机，真实的双会话竞争另见[第五周 D32](../week-05/README.md#d32)。返回前复查无法锁住之后的变化，写入时仍需第四周的事务。
 
 参考版用 `watch` 包住模型回调，单次调用给 12 秒，早于第三周每步 15 秒的外层超时。用同一个异常对象判断来源。这里的 12 秒是演练参数，和 D65 的全程预算口径不同。测试直接注入模拟故障，实际计时器中断另由 D65 验证。
 
