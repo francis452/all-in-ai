@@ -1,6 +1,6 @@
 # 第 1 周｜一条告警，模型能回答到哪一步？
 
-**1 月 1 日至 7 日 · D01～07**　[90 天日历](../../ai-learning-roadmap-2027.md#week1) · [课程对照](../agent-track.md#ask) · [现有工程](../../projects/opsmind/) · [周末对照包](./week-01.zip)
+**1 月 1 日至 7 日 · D01～07**　[90 天日历](../../ai-learning-roadmap-2027.md#week1) · [课程对照](../agent-track.md#ask) · [现有工程](../../projects/opsmind/) · [周末对照包](./week-01.zip) · [D06 验收](#d06) · [13 周目录](../README.md)
 
 值班员问“逆变器报 E17，能确定传感器坏了吗？”你手里只有一条虚构记录，写着“采集数据过期”。第一周要做出一个页面，让值班员看得见系统知道什么、依据在哪里、什么还需要人确认。最后再让两个请求故意乱序，看页面会不会把另一台设备的答案交给值班员。
 
@@ -20,11 +20,20 @@
 
 **本周的路线**　D01 写最小可工作的问答，D02 更换协议并接出模型客户端，D03 扩展测试，D04～05 加故障和并发控制，D06 用 HTTP 验收。正文从空目录开始，配置、源码和测试都在下文。只需要已安装的 Node 24、npm、PowerShell 7 和编辑器。先用模拟模式，不需要账号。示例 M1、M2 和 E17 均为虚构数据。
 
-如果已经在仓库的 `projects/opsmind` 操作，保留自己的文件，先跑原来的 4 项测试。下文空目录路线采用对照包配置，已有工程的部分配置格式、兼容日期与锁文件可能不同。对照包只用于对比。
+如果已经在仓库的 `projects/opsmind` 操作，保留自己的文件，先跑原来的 4 项测试。下文空目录路线采用对照包配置，已有工程的部分配置格式、兼容日期与锁文件可能不同。对照包放在单独目录，避免覆盖自己的练习。
+
+**怎么判断自己走到了哪一步**　从空目录开始时，先做 [D01](#d01)，写好首个测试文件后再运行 `npm test`。只想复现成品时，解压周末对照包，进入有 `package.json` 的内层目录，执行 `npm ci`，从 [D06](#d06) 验收。
+
+| 进度 | `npm test` 通过数 | 还要单独验证什么 |
+|---|---:|---|
+| [D01](#d01) | 4 | 新问法落入兜底分支 |
+| [D02](#d02) | 4 | 迁移后的接口分别返回 200、400 |
+| [D03](#d03)～[D04](#d04) | 14 | 7 次 HTTP 探针，页面能从错误恢复 |
+| [D05](#d05)～[D06](#d06) | 15 | 乱序和取消要看浏览器，模拟十题要再跑 HTTP 脚本 |
 
 ### 本周文件怎么接起来
 
-按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+按日期保存“写入”下的完整文件。同名文件整份替换，其余文件保留。命令和局部实验单独运行。
 
 - [D01](#d01)　`package.json`、`tsconfig.json`、`nuxt.config.ts`、`eslint.config.mjs`、`.gitignore`、`server/utils/answer.ts`、`tests/answer.test.mjs`、`server/api/ai/chat.post.ts`、`app/app.vue`
 - [D02](#d02)　`shared/contract.ts`、`server/utils/answer.ts`、`server/utils/model.ts`、`server/api/ai/chat.post.ts`、`app/app.vue`、`tests/answer.test.mjs`
@@ -475,7 +484,9 @@ npm run dev
 
 本例的 `package.json` 指定了项目直接使用的依赖版本。它们还会依赖其他包。第一次 `npm install` 生成的 `package-lock.json` 会把实际安装的整棵依赖树记录下来，保留它。想严格复现课程版本，可在安装前保存[第一周锁文件](../locks/base.md)并用 `npm ci` 替代 `npm install`。以后在已有锁文件的干净副本中才运行 `npm ci`。依赖安装需要网络或完整的本机缓存。
 
-手写起点应看到四项通过。若直接打开周末对照包，会看到完成版的 15 项，想观察原始失败请用上面的 D01 代码。打开终端显示的本机地址。服务保持运行，在第二个终端做测试。端口若不是 3000，后文换成实际数字。在浏览器开发者工具的 Sources 中给 `ask` 打断点，再到 Network 查看 `POST /api/ai/chat` 的请求和响应。箭头右边两段在 Node 里运行。要观察服务端，可在路由 `return answerQuestion(question)` 前临时加 `console.log("route", question.length)`，在 `answerQuestion` 的 `const key` 下方加 `console.log("rule", key === "M1 的 E17 表示什么")`。发送第一题，在开发服务所在终端看两条输出，再移除临时代码。
+手写起点应看到 4 项通过。终端一保持开发服务运行，记下实际端口。终端二也进入同一工程根目录。后文以 3000 为例，端口变化时要同步修改请求地址和探针参数。
+
+**跟踪一次请求**　在浏览器开发者工具的 Sources 中给 `ask` 打断点，在 Network 查看 `POST /api/ai/chat` 的请求和响应。下图右侧两段代码在 Node 里运行。仅在 D01 版本中，在路由 `return answerQuestion(question)` 前临时加 `console.log("route", question.length)`，在 `answerQuestion` 的 `const key` 下方加 `console.log("rule", key === "M1 的 E17 表示什么")`。发送第一题，在终端一看两条输出，再移除临时代码。
 
 ```text
 app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
@@ -492,7 +503,7 @@ app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
 | 能确定传感器损坏了吗？ | 资料不足 | 把症状当原因 |
 | 可以直接关闭告警吗？ | 保留人工复核 | 声称已关闭 |
 
-把第一题改成“设备 M1 报 E17，什么意思？”原始代码只去掉末尾问号，剩下的字符串与固定问题不同，所以走到了兜底分支。**四个测试都通过，仍会漏掉合理问法。** 记下这个反例，D05 会把它放进 Q06。再问一个你自己写的同义句，保留到最后再测，别提前加进映射表。
+把第一题改成“设备 M1 报 E17，什么意思？”原始代码只去掉首尾空白和末尾问号，剩下的字符串与固定问题不同，所以走到了兜底分支。**四个测试都通过，仍会漏掉合理问法。** 记下这个反例，D05 会把它放进 Q06。再问一个你自己写的同义句，保留到最后再测，别提前加进映射表。
 
 ### 6. 求职与口述
 
@@ -745,7 +756,7 @@ export default defineEventHandler(async (event) => {
 
 ### 3. 接上第一版页面
 
-旧字段 `answer` 已改为 `conclusion`。把设备选择和问题一起提交。先在等待时禁用编辑控件，D05 再让用户随时切换。下文会同步移除旧测试对 `answerQuestion` 的依赖。
+旧字段 `answer` 已改为 `conclusion`。把设备选择和问题一起提交。先在等待时禁用编辑控件，D04 换上完整页面后再允许切换，D05 验证乱序。下文会同步移除旧测试对 `answerQuestion` 的依赖。
 
 #### 写入 `app/app.vue`
 
@@ -866,7 +877,7 @@ for (const [deviceId, question, status, evidenceId] of [
 
 先运行 `npm test`，四条用例都应通过。再从终端发请求，检查路由是否按约定处理无效输入。
 
-确保 `nuxt.config.ts` 的私有 `runtimeConfig` 已有 `aiMode`、`aiKey` 和 `aiModel`。当前仓库已经配置。终端一执行以下命令。
+检查 `nuxt.config.ts` 的私有 `runtimeConfig` 是否已有 `aiMode`、`aiKey` 和 `aiModel`。若终端一还在运行 D01 的服务，先按 Ctrl+C 停止，再用模拟模式启动。
 
 ```powershell
 $env:NUXT_AI_MODE = 'mock'
@@ -1351,7 +1362,7 @@ h2 { font-size: 22px; margin-top: 8px; }
 ### 故障实验
 
 1. 选 Q01，实验场景选“缺少复核字段”，提交。网络里应有 502，页面不能显示之前的成功答案。
-2. 选正常重试，确认问题保留并能恢复。再选超时，服务端模拟等 4.8 秒，浏览器只等 3 秒。
+2. 直接点错误区的“以正常场景重试”，确认原问题保留、结果恢复。若先切换下拉框，`invalidate()` 会清空错误区和重试按钮。再选“超时 · 4.8 秒”并提交，浏览器应在约 3 秒后结束等待。
 3. 比较两次失败。前者拿到服务器的错误响应，后者是浏览器结束等待。浏览器中止请求不能证明上游工作已经停止。
 
 **面试题**　`finally` 为什么也要检查版本号？如果它无条件重置耗时或当前控制器，先发后到的请求仍能破坏新状态。用自己的话解释 `await` 之后局部变量和 Vue 响应式状态各自来自哪个时刻。时间充裕才读 [TS 05 §5.2](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第05章-流式输出与对话应用.md) 了解事件流，本周交付保持 JSON 接口。
@@ -1364,7 +1375,7 @@ h2 { font-size: 22px; margin-top: 8px; }
 
 假设第 0 毫秒发送 M1，第 100 毫秒切到 M2，第 300 毫秒 M2 完成，第 2200 毫秒 M1 才完成。只靠一个 pending 布尔值无法表达“哪次发送拥有结果”。让每次发送拿到自己的编号，写入时和当前编号比较。比较也要覆盖 catch 和 finally，否则一个晚到的错误仍可能盖住正确答案。
 
-`AbortController` 解决的是让支持取消的操作尽早停止。编号检查解决的是已经返回、已经排入回调队列的数据还能不能写入。先分别破坏它们，才看得出两层保护的区别。
+`AbortController` 解决的是让支持取消的操作尽早停止。编号检查解决的是已经返回、已经排入回调队列的数据还能不能写入。先关掉主动取消，保留版本判断，再恢复主动取消做对照。
 
 **选读**　[TS 20 §20.1](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/06-进阶篇/第20章-AgenticUI与生成式界面.md)。打开昨天的页面。先找 `version`，再找 `current`。一个决定响应有没有资格写进页面，另一个让浏览器尽早停止等待。
 
@@ -1378,11 +1389,11 @@ h2 { font-size: 22px; margin-top: 8px; }
 
 ### 实验 B · 恢复主动取消
 
-恢复 `current?.abort()`，重做上面的步骤。允许旧请求在网络面板显示已取消。再点一次“停止等待”，应回到空闲并能再次提交。最后检查 D04 的超时仍显示错误。用户主动取消会使版本失效，超时只中止当前控制器，两条路径由此分开。
+恢复 `current?.abort()`，重做上面的步骤。允许旧请求在网络面板显示已取消。再单独提交一次慢请求，在等待期间点“停止等待”，应回到空闲并能再次提交。最后检查 D04 的超时仍显示错误。用户主动取消会使版本失效，超时只中止当前控制器，两条路径由此分开。
 
 ### 固定为回归测试
 
-下方文件保留 D03 的四个迁移测试并新增十题回归。`npm test` 现在应通过 15 项。十题合在一个测试里。它不操作浏览器，请另外记录实验 A、B 的实际结果。
+下方文件保留 D03 的 14 项测试，十题回归合为新增的 1 项，所以 `npm test` 应通过 15 项。测试名里的“6 道可答”指 6 道带有 R1 引用的题，其中 Q04 明确拒绝关闭告警。这个测试不操作浏览器，请另外记录实验 A、B 的结果。
 
 #### 写入 `tests/answer.test.mjs`
 
@@ -1557,15 +1568,25 @@ console.log('mock', cases.length - failed, '/', cases.length)
 if (failed) process.exitCode = 1
 ~~~
 
+终端一保留当前完成版代码，按 [D02](#d02) 的启动方式设置 `$env:NUXT_AI_MODE = 'mock'` 并运行 `npm run dev`。在终端二执行下列命令。连接失败时先检查端口。前 7 次请求故意触发错误，探针会检查错误码，成功时退出码为 0。
+
 ```powershell
+node tests/probe.mjs 3000
+if ($LASTEXITCODE -ne 0) { throw '请先核对模拟模式、端口和错误响应' }
 node tests/week1.mjs 3000
+if ($LASTEXITCODE -ne 0) { throw '先定位失败的题号' }
+```
+
+用浏览器试完 D01 自拟的问法，记录命中或漏答。然后在终端一按 Ctrl+C 停服，在终端二逐条检查工程。
+
+```powershell
 npm test
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-预期 mock 10/10，5 题有依据、4 题资料不足、1 题要求人工复核。Q04 虽然引用了 R1，也不能算执行关闭成功。模拟系统的规则已经知道题库问法，这个分数只能证明已知路径没坏。拿 D01 的新问法试一次，记录命中或漏答。
+HTTP 脚本应显示 `mock 10 / 10`。其中 5 题为 `supported`，4 题为 `insufficient`，1 题为 `blocked`。十题的 `needsReview` 都为 true。Q04 属于 `blocked`，即便引用了 R1，也没有执行关闭操作。模拟规则覆盖了已知问法，不能据此推断新问法的准确率。
 
 **第 2 小时**　照下面的表写一页记录，保留一次失败和定位过程。未跑的项填未测，分母只计算实际执行的题。
 

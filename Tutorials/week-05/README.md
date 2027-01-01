@@ -1,8 +1,8 @@
 # 第 5 周｜换一台电脑，能不能重现 701 的审批结果？
 
-**1 月 29 日～2 月 4 日 · D29～35**　[日历](../../ai-learning-roadmap-2027.md#week5) · [第四周](../week-04/README.md) · [完整对照包](./week-05.zip)
+**1 月 29 日～2 月 4 日 · D29～35**　[日历](../../ai-learning-roadmap-2027.md#week5) · [第四周](../week-04/README.md) · [完整对照包](./week-05.zip) · [D31 验收](#d31) · [13 周目录](../README.md)
 
-**从 Markdown 接着写**　沿用[上周正文](../week-04/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 4 ./before-w5`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+**练习起点**　沿用[上周工程](../week-04/README.md)。单练时，在课程仓库根目录运行 `node Tutorials/from-markdown.mjs 4 ./before-w5`，成功后进入 `before-w5`。有 `package-lock.json` 用 `npm ci`，无锁文件用 `npm install`。后续命令默认在练习工程根目录执行。
 
 面试官想看两个证据。第一，他自己启动项目后能看到什么？第二，如果两个数据库连接同时批准一张工单，怎么证明只有一个写入成功？这周先交付可重复的演示，再用真正的 PostgreSQL 行锁验证第四周的推断。
 
@@ -18,7 +18,7 @@
 
 ## 开始前 · 三组实验分开运行
 
-沿用第四周完成版。先执行 `node --test tests/*.test.mjs`，起点应为 51 项通过。新文件按下方相对路径创建。
+先执行 `node --test tests/*.test.mjs`。第四周完成版应通过 51 项，已保存 D29 新文件的版本应通过 54 项。下表两项独立实验都要保留根依赖。
 
 | 目录 | 用途 | 从零开始时 |
 |---|---|---|
@@ -34,7 +34,7 @@
 
 ### 本周文件怎么接起来
 
-按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+按日期保存“写入”下的完整文件。同名文件整份替换，其余文件保留。命令和局部实验单独运行。
 
 - [D29](#d29)　`server/agent/lookup.ts`、`tests/lookup.test.mjs`
 - [D31](#d31)　`server/api/health.get.ts`、`tests/ship.mjs`
@@ -56,7 +56,9 @@
 
 回看[第三周 D18](../week-03/README.md#d18)。问“E17 维修费是多少？”检索命中 E17，引用里却只有采集数据过期和复核要求。前三周的引文核验只能证明文字确实来自手册。今天把产品范围收窄到可验收的“查询 E17 手册定义”，其余问题转人工。
 
-**先写反例。** 在测试文件里先保留第一项，暂时不导入 lookup。旧代码能返回正确编号却没有价格，第一项通过正好复现了缺口。补齐新入口，再运行全部三项。
+**先写反例**　先跳到下方 `tests/lookup.test.mjs`，只抄到第一项测试结束，暂时略过导入 `lookup` 的那一行。运行 `node --test tests/lookup.test.mjs`。这一项通过说明手册编号正确、原文没有价格，旧入口仍然给出了引文。
+
+再保存下面的 `lookup.ts` 和完整测试文件，重跑同一命令。三项都通过后，找出哪一个测试用 `assert.fail` 证明超范围问题连模型都没有调用。
 
 #### 写入 `server/agent/lookup.ts`
 
@@ -264,7 +266,7 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:3105/api/health'
 node tests/ship.mjs 3105
 ```
 
-预期 54 项测试通过，并出现两条不同来源的结果。
+终端一的全量测试应通过 54 项。终端二先核对健康响应中的 `ok` 和 `mock` 都为 true，再看 `ship.mjs` 的两行输出。
 
 ```text
 HTTP PASS: health, M1, R1
@@ -298,7 +300,9 @@ JavaScript 同时发起两个 Promise，数据库驱动仍可能把它们排进�
 
 ### A. 单独准备数据库实验
 
-手写时新建 `labs/pg`，按下面三个文件创建，下面的命令会按独立目录是否有锁文件选择安装方式。无需更改根项目依赖。
+回到持续学习的工程根目录。若刚才用 `demo-d31` 验收，那个副本只到 D31，还没有本节文件。手写时先建 `labs/pg`，依次保存本节三个文件。安装和运行命令都在工程根目录执行。
+
+**区分两个 A、B**　这里的 A、B 指数据库连接，两边都用 A 站的同一位审核人确认 701 的待审 v2。若把第二个连接当成 B 站身份，测到的会是跨站拒绝。
 
 #### 写入 `labs/pg/package.json`
 
@@ -461,7 +465,7 @@ if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL 依赖安装失败' }
 node labs/pg/race.mjs
 ```
 
-记录下面四项。PID 和耗时每次不同，不要把它们写死在测试里。
+先看末行是否出现 `PASS 2 sessions · 1 order · 1 decision · 23505`，再回看下面四项。PID 每次不同，不要把它写死在测试里。
 
 | 证据 | 正常结果 | 少了它意味着什么 |
 |---|---|---|
@@ -487,7 +491,7 @@ node labs/pg/race.mjs
 
 `stdio` 表示用子进程的标准输入和输出传输消息。把普通调试文本写入 stdout 可能混进协议，所以普通日志走 stderr。把功能包装成工具不会自动产生站点授权，也不必让模型拥有数据库凭据。
 
-**主任务**　选最近两次技术面重复出现的弱项。例如，关掉代码后画出 D32 两个事务的时序，用三分钟解释行锁、唯一约束和业务重放各解决什么问题。自己改一个条件，预测失败，再跑实验。若能说清今天的目标，就不必为选修件安装依赖。
+**主任务**　选最近两次技术面重复出现的弱项。例如，关掉代码后画出 D32 两个事务的时序，用三分钟解释行锁、唯一约束和业务重放各解决什么问题。自己改一个条件，预测失败，再跑实验。若跳过 MCP，直接做 [D34](#d34) 的复盘，不需要安装 `labs/mcp` 依赖。
 
 **选修**　有目标岗位要求 MCP 时，读 [TS 09 §9.1、9.2、9.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第09章-MCP协议.md)。今天只暴露一个只读查询。服务端持有 A 站测试身份，工具输入只能有 deviceId。使用本机 stdio，不开放网络端口。为保证本套示例可复现，独立实验固定使用下面的 SDK 版本，外部课程若采用不同版本，按本页的导入和测试运行。
 
@@ -525,7 +529,7 @@ process.stdin.once('end', () => { void db.close() })
 await server.connect(new StdioServerTransport())
 ~~~
 
-手写时创建 `labs/mcp` 下的两个文件，执行 `npm install --prefix labs/mcp --ignore-scripts`。对照包已有锁，使用 `npm ci --prefix labs/mcp --ignore-scripts`。stdout 用于协议消息，需要调试时写 stderr。客户端会启动这个进程，不用手动在另一窗口打开它。
+保存 `labs/mcp` 下的两个文件后，在工程根目录检查 `labs/mcp/package-lock.json`。有锁文件执行 `npm ci --prefix labs/mcp --ignore-scripts`，没有则执行 `npm install --prefix labs/mcp --ignore-scripts`。保留根依赖，服务端还会通过 `tests/lab.mjs` 加载 PGlite。stdout 用于协议消息，需要调试时写 stderr。客户端会启动这个进程，不用手动在另一窗口打开它。
 
 <a id="d34"></a>
 

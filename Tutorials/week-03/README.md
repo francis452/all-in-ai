@@ -1,8 +1,8 @@
 # 第 3 周｜同一个 E17，应该引用哪一版手册？
 
-**1 月 15～21 日 · D15～21**　[回到日历](../../ai-learning-roadmap-2027.md#week3) · [上周](../week-02/README.md) · [本周完整对照包](./week-03.zip)
+**1 月 15～21 日 · D15～21**　[回到日历](../../ai-learning-roadmap-2027.md#week3) · [上周](../week-02/README.md) · [本周完整对照包](./week-03.zip) · [D20 验收](#d20) · [13 周目录](../README.md)
 
-**从 Markdown 接着写**　沿用[上周正文](../week-02/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 2 ./before-w3`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+**练习起点**　沿用[上周工程](../week-02/README.md)。单练时，在课程仓库根目录运行 `node Tutorials/from-markdown.mjs 2 ./before-w3`，成功后进入 `before-w3`。有 `package-lock.json` 用 `npm ci`，无锁文件用 `npm install`。后续命令默认在练习工程根目录执行。
 
 A 站的 INV-001 和 B 站的 INV-003 都报 E17。前一台的手册要求核对采集时间，后一台的手册写的是通信日志。一个回答即便带有真实引用，仍可能引用了别人的设备资料。本周把“查到了 701”推进到“能证明这段原文属于 701”。
 
@@ -16,7 +16,7 @@ A 站的 INV-001 和 B 站的 INV-003 都报 E17。前一台的手册要求核�
 | [D20 独立验收](#d20) | 分开记录脚本测试和真实模型结果 |
 | [D21](#d21) | 休息 |
 
-继续在第二周完成版的项目目录操作。下文只加 9 个文件，不改原路由，不需要启动页面。每个“写入”标题下都是完整文件。时间紧先做两条正常路径、一条拒绝路径，选读控制在每天一小时内。
+本周新增 9 个文件，实验都在终端运行。已有本周完成版时，安装依赖后先跑 [D19 脚本](#d19)，再到 [D20](#d20) 核对 44 项累计测试。跟着正文继续写时，先复测第二周的工具。
 
 ```powershell
 node --test tests/agent.test.mjs
@@ -28,7 +28,7 @@ node --test tests/agent.test.mjs
 
 ### 本周文件怎么接起来
 
-按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+按日期保存“写入”下的完整文件。同名文件整份替换，其余文件保留。命令和局部实验单独运行。
 
 - [D15](#d15)　`server/agent/provider.ts`、`tests/provider.test.mjs`
 - [D16](#d16)　`server/agent/deadline.ts`、`tests/deadline.test.mjs`
@@ -317,7 +317,7 @@ export function retrieve(site: string, alarm: Alarm, question: string, docs = ma
 }
 ~~~
 
-在 PowerShell 执行下面的小实验。第一次应得到 PV-A-v2-E17。把版本改成 v9，应得到 NO_EVIDENCE。单独删除“不刷新”的同义映射再运行，观察 NO_MATCH，随后恢复文件。
+在 PowerShell 执行下面的小实验。第一次应得到 PV-A-v2-E17。把版本改成 v9，应得到 NO_EVIDENCE。把版本改回 `v2`，仅删除“不刷新”的同义映射再运行，观察 NO_MATCH，随后恢复文件。
 
 ```powershell
 node --input-type=module -e "import {retrieve} from './server/agent/manual.ts'; console.log(retrieve('A',{id:701,model:'PV-A',manual_version:'v2',code:'E17'},'数据不刷新'))"
@@ -501,7 +501,7 @@ node tests/week3.mjs
 
 核对第一行 SCRIPTED。你应看到 701、PV-A-v2-E17 和“采集数据过期，核对最近采集时间并交运维复核。”五段耗时依次对应模型、告警查询、模型、手册检索、模型。数据库查询编号 a1 与手册调用 a2 各有回执。毫秒数会因机器而异。阶段 ok 只表示那次调用返回了，最终校验还可能失败。
 
-**手动破坏一次**　临时把脚本模型第二次的 alarmId 写成 702。预期 UNSEEN_ALARM，手册工具没有被执行。恢复代码。这个检查比只判断编号是不是整数多解决了什么问题？
+**手动破坏一次**　在 `tests/lab.mjs` 的 `history.length === 3` 分支，把 `alarmId: JSON.parse(reply.content)[0].id` 临时改成 `alarmId: 702`。重跑 `node tests/week3.mjs`，预期报 `UNSEEN_ALARM`。观察阶段表，只应留下前三行。第二次模型调用虽然成功，`review` 检查到 702 不在本轮返回的告警中，在计时和执行 `searchManual` 之前就拒绝了请求。恢复文件，再确认五行都出现。
 
 <a id="d20"></a>
 
@@ -606,7 +606,7 @@ npm run build
 node --env-file=.env tests/week3.mjs --live
 ```
 
-没有凭据就跳过。成功要同时看到 LIVE、两个工具的实际回执及正确原文。供应方如果一轮提出多个调用，本实现会按第二周约定拒绝；不把拒绝当作成功。不要记录密钥、完整 HTTP 头或真实站点数据。运行后清理临时密钥。
+没有凭据就跳过。`LIVE` 在调用前就会打印。还要确认进程正常结束、阶段表里两次工具调用各有编号且 `ok` 为 true，并核对告警号、引用和原文。供应方如果一轮提出多个调用，本实现会按第二周约定拒绝；不把拒绝当作成功。不要记录密钥、完整 HTTP 头或真实站点数据。运行后清理临时密钥。
 
 | 模式 | 题号与期望 | 实际引用或拒绝码 | 首个失败环节 | 结果 |
 |---|---|---|---|---|

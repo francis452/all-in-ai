@@ -1,6 +1,6 @@
 # 第 7 周｜断网后，值班员还要再点一次确认吗？
 
-**2 月 12～18 日 · D43～49**　[日历](../../ai-learning-roadmap-2027.md#week7) · [第六周](../week-06/README.md) · [本周完整对照包](./week-07.zip)
+**2 月 12～18 日 · D43～49**　[日历](../../ai-learning-roadmap-2027.md#week7) · [第六周](../week-06/README.md) · [本周完整对照包](./week-07.zip) · [D47 验收](#d47) · [13 周目录](../README.md)
 
 值班员看到“已提交人工复核”就断网了。回来时同事已经审批，前端却还在转圈。你要让他能核对工单、看懂漏掉的步骤，并且换班后看不到上一人的草稿。面试时可以先演这 60 秒，再画图讲你怎么分配状态。
 
@@ -16,13 +16,13 @@
 
 首次运行只需要根依赖，浏览器自动化在 D47 单独安装。赶面试可先运行[D44](#start7)的完成版。
 
-**从 Markdown 接着写**　沿用[上周正文](../week-06/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 6 ./before-w7`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+**练习起点**　沿用[上周工程](../week-06/README.md)。单练时，在课程仓库根目录运行 `node Tutorials/from-markdown.mjs 6 ./before-w7`，成功后进入 `before-w7`。有 `package-lock.json` 用 `npm ci`，无锁文件用 `npm install`。后续命令默认在练习工程根目录执行。
 
-**从终端回到页面。** 先在上周目录执行 `node --test tests/*.test.mjs`，预期 59 项。第四周的确认发生在练习数据库里，页面读取的是由审批服务生成的结果快照。下文把快照内容和原问答页都给全，手写时无需从压缩包搬文件。
+**从终端回到页面。** 先在练习工程中执行 `node --test tests/*.test.mjs`。第六周起点应通过 59 项，本周完成版应通过 64 项。第四周的确认发生在练习数据库里，页面读取的是由审批服务生成的结果快照。下文把快照内容和原问答页都给全，手写时无需从压缩包搬文件。
 
 ### 本周文件怎么接起来
 
-按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
+按日期保存“写入”下的完整文件。同名文件整份替换，其余文件保留。命令和局部实验单独运行。
 
 - [D43](#d43)　`shared/timeline.ts`、`tests/timeline.test.mjs`
 - [D44](#d44)　`tests/snapshot.mjs`、`server/fixtures/replay.json`、`server/api/replay.post.ts`、`app/ChatHome.vue`、`app/app.vue`、`app/pages/index.vue`、`app/pages/timeline.vue`
@@ -228,15 +228,19 @@ finally {
 }
 ~~~
 
+先创建目录。**有快照时保留原文件**，这样才能发现审批逻辑变动。手写时可以把下方 `replay.json` 全文保存为基准，再执行验证。若想练习从零生成，留空该路径，下面的命令仅在文件不存在时写入。
+
 ```powershell
 New-Item -ItemType Directory -Force -Path server/fixtures, app/pages
-node tests/snapshot.mjs --write
+if (-not (Test-Path -LiteralPath server/fixtures/replay.json)) {
+  node tests/snapshot.mjs --write
+  if ($LASTEXITCODE -ne 0) { throw '初次生成失败，先检查审批流程' }
+}
 node tests/snapshot.mjs
+if ($LASTEXITCODE -ne 0) { throw '快照不一致，请逐项比较差异' }
 ```
 
-应见 `verified WO-701 null`。第二条 Node 命令重新跑一遍审批并比较 `server/fixtures/replay.json`。若结果变化，先查 SQL 和审批逻辑，别用 `--write` 直接覆盖预期。
-
-下方就是脚本应产生的完整文件。若手写学习，可直接保存后运行 `node tests/snapshot.mjs`。若已使用 --write，逐行比对即可。特别注意 order 是 JSON 的 null，不能写成字符串。
+应见 `verified WO-701 null`。不带 `--write` 时，脚本会重新执行两站审批并与磁盘文件比对。刚由脚本生成的结果还要和下面的独立样本逐项核对，特别注意 B 站的 `order` 是 JSON 的 `null`，最后一行还要明确写出驳回。
 
 #### 写入 `server/fixtures/replay.json`
 
@@ -766,7 +770,7 @@ npm run dev -- --port 3107
 | 刷新，或返回问答再进入 | 先请求 status，再从 0 播放 | 仅恢复会话对应的快照，草稿丢失 |
 | 重启服务再刷新 | 内存会话丢失，需要重新选站 | 样本文件保留 |
 
-若一次蹦出六行，先直连本机端口，检查中间层是否缓冲响应。解释给面试官听时，分开讲“停止接收”和“取消业务任务”。这里停止的是读取，后台已经提交的写操作要用[第四周的查询与幂等处理](../week-04/README.md)核对。
+若错过暂停时机，重新点 A 站启动一轮。回放结束后“暂停接收”和“重连”都会禁用。若一次出现六行，先直连本机端口，检查中间层是否缓冲响应。解释给面试官听时，分开讲“停止接收”和“取消业务任务”。这里停止的是读取，后台已经提交的写操作要用[第四周的查询与幂等处理](../week-04/README.md)核对。
 
 <a id="d45"></a>
 
@@ -823,7 +827,7 @@ $env:NITRO_PORT = '3107'
 node .output/server/index.mjs
 ```
 
-另开终端二，仍在项目根目录。手写时先执行 `New-Item -ItemType Directory -Force -Path labs/browser`，再创建下面两个文件。由 Markdown 自动生成时已附独立锁文件。
+另开终端二，仍在项目根目录。手写时先执行 `New-Item -ItemType Directory -Force -Path labs/browser`，再创建下面两个文件。由 Markdown 生成时，只有同时保留[浏览器锁文件附录](../locks/browser.md)才会生成独立锁文件。
 
 #### 写入 `labs/browser/package.json`
 
@@ -931,7 +935,7 @@ if ($LASTEXITCODE -ne 0) { throw '浏览器依赖安装失败' }
 node labs/browser/check.mjs 3107
 ```
 
-累计 64 项根测试。浏览器另见 `PASS 1280` 和 `PASS 375`。默认调用本机 Edge。如安装在其他路径，可先把 `$env:LAB_BROWSER` 设为本机 Chromium 系浏览器的可执行文件绝对路径。没有浏览器时保留单测结果，把浏览器项记作未测。计时值不用相等。
+累计 64 项根测试。浏览器另见 `PASS 1280` 和 `PASS 375`。终端一的生产服务要保持运行。若提示连接失败，检查 `NITRO_PORT` 和检查脚本后的端口是否一致。脚本默认调用本机 Edge。如安装在其他路径，可先把 `$env:LAB_BROWSER` 设为本机 Chromium 系浏览器的可执行文件绝对路径。没有浏览器时保留单测结果，把浏览器项记作未测。计时值不用相等。
 
 读一次 `ctx.request` 的断言。它共用当前上下文的 Cookie，尝试传旧任务号应得 403，再用当前任务号撤销，让正在接收的页面自行发现失效。自测时去掉一个清空草稿的赋值，看哪一步会失败。
 
