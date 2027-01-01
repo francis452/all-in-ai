@@ -175,14 +175,17 @@ if ($LASTEXITCODE -ne 0) { throw '生成失败，请检查目录是否已存在'
 Set-Location ./opsmind-week-12
 ```
 
-接下来两条路线都在**新工程根目录**用 PowerShell 和 Node 24 执行。先单独执行前三行。若 `Test-Path` 显示 `False`，从[数据库版锁文件](../locks/database.md)保存 `package-lock.json` 后再安装，以便复现相同版本。
+接下来两条路线都在**新工程根目录**用 PowerShell 和 Node 24 执行。希望复现课程固定版本时，先把[数据库版锁文件](../locks/database.md)保存为根目录的 `package-lock.json`。若只保存了周正文，以下命令会在没有锁文件时用 `npm install` 生成一份。请记录实际版本。
 
 ```powershell
 node --version
 npm --version
-Test-Path -LiteralPath package-lock.json
-npm ci
-if ($LASTEXITCODE -ne 0) { throw '安装失败，先检查 Node 版本、网络与锁文件' }
+if (Test-Path -LiteralPath package-lock.json) {
+  npm ci
+} else {
+  npm install
+}
+if ($LASTEXITCODE -ne 0) { throw '根依赖安装失败，请先检查网络和安装日志' }
 node tests/restore.mjs
 if ($LASTEXITCODE -ne 0) { throw '从终端首个失败用例开始排查' }
 ```
@@ -212,7 +215,7 @@ npm run typecheck
 npm run build
 ```
 
-有 Edge 时可另跑 `npm ci --prefix labs/browser --ignore-scripts` 和 `node labs/browser/brief.mjs`，核对两种宽度。要复测生产服务的交互，沿用[第七周 D47](../week-07/README.md#d47)。记录实际测试环境。空目录复现无法代表其他操作系统。
+有 Edge 时按[第九周 D57](../week-09/README.md#d57) 第二轮的命令安装独立浏览器依赖并检查两种宽度。该段会根据锁文件选择 `npm ci` 或 `npm install`。要复测生产服务的交互，沿用[第七周 D47](../week-07/README.md#d47)。记录实际测试环境。空目录复现无法代表其他操作系统。
 
 **求职检查**　把书面职责、薪资组成、试用期标准、地点和日期逐项与沟通记录对照。发现冲突时保留双方表述并列出具体问题，等对方澄清再更新状态。
 
@@ -245,7 +248,7 @@ npm run build
 
 用同一个版本号把源码、执行记录和展示页关联起来。只有日期时，当天的两次修复可能无法区分。`CHECK.txt` 记录执行时间和 Node 版本，没有自动记录 Git 提交。手工把提交号或个人副本编号写入展示目录的交接单。若有未提交改动，单靠提交号恢复不出来，另存修改过的源码。
 
-做一次反向查找。从展示页的 Q03 出发，找出本次报告、输入题和负责排序的函数。哪一环找不到，就在那里补一个文件路径或命令。
+做一次反向查找。`restore.mjs` 只保留展示副本，里面没有逐题轨迹。回到本轮源码目录，按[第八周 D53](../week-08/README.md#d53)的命令重新运行离线开发集。用输出的目录找到 `summary.md` 和 `traces.jsonl`，在 `tests/dev.mjs` 找出 Q03 的输入。跟踪 B 版的 `searchManual` 和 `decision` 两步，对照 `server/agent/manual.ts` 的 `retrieve` 和 `server/eval/decision.ts` 的 `simulate`，解释为什么查到了正确的段落却选择转人工。把这次复跑的目录和原展示版本一起记下。
 
 **第 1 小时**　源码保留版本号、锁文件和自己的变更。演示保留已核对的三个文件和脱敏录像。个人笔记、真实招聘资料、面试复盘留在私人目录。检查展示目录的每个文件，确认没有私密内容后再考虑分享。
 
