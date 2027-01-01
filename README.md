@@ -2,6 +2,7 @@
 
 用 Vue、Nuxt、Node.js 和 SQL 做光伏储能告警复核助手。练习数据均为虚构，项目不连接真实设备。
 
+- [SQL 零基础实战](./Tutorials/sql/README.md) · 从第一条查询到值班日报，独立练习，无需先完成周教程
 - [从第一周开始](./Tutorials/week-01/README.md) · [第二周动手写工具循环](./Tutorials/week-02/README.md) · [第三周手册检索](./Tutorials/week-03/README.md) · [第四周工单审批](./Tutorials/week-04/README.md)
 - [第五周部署与并发](./Tutorials/week-05/README.md) · [第六周 Node.js 与 SQL](./Tutorials/week-06/README.md)
 - [第七周执行时间线](./Tutorials/week-07/README.md) · [第八周 Agent 评测](./Tutorials/week-08/README.md)

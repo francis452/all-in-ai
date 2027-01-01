@@ -1,0 +1,7 @@
+{
+  "name": "sql-first-steps",
+  "private": true,
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4"
+  }
+}
