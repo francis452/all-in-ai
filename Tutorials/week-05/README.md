@@ -2,6 +2,8 @@
 
 **1 月 29 日～2 月 4 日 · D29～35**　[日历](../../ai-learning-roadmap-2027.md#week5) · [第四周](../week-04/README.md) · [完整对照包](./week-05.zip)
 
+**从 Markdown 接着写**　沿用[上周正文](../week-04/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 4 ./before-w5`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
 面试官想看两个证据。第一，他自己启动项目后能看到什么？第二，如果两个数据库连接同时批准一张工单，怎么证明只有一个写入成功？这周先交付可重复的演示，再用真正的 PostgreSQL 行锁验证第四周的推断。
 
 | 当天 | 任务 | 验收 |
@@ -25,8 +27,6 @@
 | labs/mcp | D33～34 选修 | 单独安装，跳过不影响前面练习 |
 
 本周只做本机部署，不暴露公网端口。录屏由你实际操作录制，示例输出用来核对。真实设备、云模型和生产库都不参与。
-
-**从 Markdown 接着写**　沿用[上周正文](../week-04/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 4 ./before-w5`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
 
 **先确认进程和数据的位置。** 浏览器连 Nuxt 服务。ship 脚本还会另开一个临时内存库。并发实验启动独立 PostgreSQL 实例。MCP 客户端则通过标准输入输出和本机子进程交换协议消息。它们会用同样的虚构设备号，却不会自动共享刚才那一笔工单。
 
@@ -239,7 +239,12 @@ finally {
 另找一个空目录，放入自己完成的源码和锁文件。自动复现到 D31 时也可以在仓库根目录运行 `node Tutorials/from-markdown.mjs D31 ./demo-d31`，再进入 demo-d31。不要复制 node_modules、.nuxt、.output 或 .env。进入内层项目目录后逐条运行，任一失败先停止排查。根目录 `npm test` 仍只测第一周，完整回归要用下面的通配命令。
 
 ```powershell
-npm ci
+if (Test-Path -LiteralPath package-lock.json) {
+  npm ci
+} else {
+  npm install
+}
+if ($LASTEXITCODE -ne 0) { throw '根依赖安装失败，请先检查网络和安装日志' }
 node --test tests/*.test.mjs
 npm run lint
 npm run typecheck
@@ -293,7 +298,7 @@ JavaScript 同时发起两个 Promise，数据库驱动仍可能把它们排进�
 
 ### A. 单独准备数据库实验
 
-手写时新建 `labs/pg`，按下面三个文件创建，首次执行 `npm install --prefix labs/pg --ignore-scripts` 生成该目录的锁。使用对照包则直接执行后文的 npm ci。无需更改根项目依赖。
+手写时新建 `labs/pg`，按下面三个文件创建，下面的命令会按独立目录是否有锁文件选择安装方式。无需更改根项目依赖。
 
 #### 写入 `labs/pg/package.json`
 
@@ -447,7 +452,12 @@ await withPostgres(async (a, b) => {
 ~~~
 
 ```powershell
-npm ci --prefix labs/pg --ignore-scripts
+if (Test-Path -LiteralPath labs/pg/package-lock.json) {
+  npm ci --prefix labs/pg --ignore-scripts
+} else {
+  npm install --prefix labs/pg --ignore-scripts
+}
+if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL 依赖安装失败' }
 node labs/pg/race.mjs
 ```
 

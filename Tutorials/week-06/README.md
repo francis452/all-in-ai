@@ -2,6 +2,8 @@
 
 **2 月 5～11 日 · D36～42**　[日历](../../ai-learning-roadmap-2027.md#week6) · [第五周](../week-05/README.md) · [本周完整对照包](./week-06.zip)
 
+**从 Markdown 接着写**　沿用[上周正文](../week-05/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 5 ./before-w6`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
 把自己放到一次值班交接里。有人说“查一次手册要等很久”，还有人说“日报上有两条告警，列表里却只翻到一条”。第一件事要分清主线程忙、模型慢和查询慢。第二件事要先对齐日期、统计口径与排序。你会在同一个项目里分开验证这两类问题。
 
 | 日期 | 动手实验 | 收工条件 |
@@ -15,8 +17,6 @@
 | [D42](#d42) | 休息 | 不补课 |
 
 从第五周工程继续。本周新增六个文件，不需要安装 labs 下的独立依赖。默认使用 Node 24、PowerShell、PGlite 内存库和脚本模型。先运行 `node --test tests/*.test.mjs`，确认上周 54 项通过。所有报表脚本每次新建练习库，互不污染。
-
-**从 Markdown 接着写**　沿用[上周正文](../week-05/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 5 ./before-w6`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
 
 **先把“慢”拆开。** 用户看到页面等待，原因可能在 JS 主线程、模型服务或 SQL。今天要练的是用证据排除其中两个。每次实验都先写下输入、期待的顺序或返回集，再比较耗时。
 
@@ -557,7 +557,12 @@ node tests/plan.mjs
 **第 3 小时**　从仓库根目录执行 `node Tutorials/from-markdown.mjs 6 ./demo-w06` 并进入新目录，或使用手写工程的独立副本。先做完整验证，再单独检查命令行实验。后面四个脚本不计入自动测试总数。
 
 ```powershell
-npm ci
+if (Test-Path -LiteralPath package-lock.json) {
+  npm ci
+} else {
+  npm install
+}
+if ($LASTEXITCODE -ne 0) { throw '根依赖安装失败，请先检查网络和安装日志' }
 node --test tests/*.test.mjs
 node tests/event-loop.mjs
 node tests/event-loop.mjs --busy
