@@ -95,6 +95,17 @@ devices.id  ←  alarms.device_id
                alarms.id       ←  orders.alarm_id（唯一）
 ```
 
+**先看懂建表脚本里的几个词**
+
+| 写法 | 在这个例子里起什么作用 |
+|---|---|
+| `CREATE SCHEMA solar` | 给相关表一个共同的名称空间，`solar.devices` 表示其中的设备表 |
+| `IF NOT EXISTS` | 已有同名对象就跳过创建，不会自动升级旧表结构 |
+| `integer`、`text`、`timestamptz` | 分别保存整数编号、文本、时间点。`+08` 指输入时的时区偏移，显示时可能换算到会话时区 |
+| `NOT NULL`、`DEFAULT now()` | 前者不接受空值，后者在省略创建时间时使用事务开始时刻。空字符串仍然是文本 |
+| `ON CONFLICT (id) DO NOTHING` | 重复导入已有编号时跳过该行。改了样本也不会覆盖旧值 |
+| `BEGIN`、`COMMIT` | 把建表和导入放进同一笔事务，确认成功后一起提交。第四周会亲手验证出错时怎样回滚 |
+
 在 `tests/solar-701.sql` 放入下面的[虚构数据](../solar-701.sql)。每个 CREATE TABLE 读两遍，第一遍找能区分两行的主键，第二遍找连到另一张表的外键。INV-002 特意没有告警，它是你验证空结果的样本。
 
 #### 写入 `tests/solar-701.sql`
@@ -320,7 +331,7 @@ try {
 
 `c1` 是这次申请的编号。`INV-001` 是设备编号。`701` 是查询返回的告警编号。把回填消息的 ID 写成 701，模型就找不到申请与响应的配对。下面给出两天共用的文件，今天先读 parseStep。
 
-选读 [TS 07 §7.3～7.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第07章-工具调用FunctionCalling.md)。上周的文本客户端仍服务于问答页面。这里新建 `server/agent/loop.ts`，理解两种响应后，先写到 `parseStep` 结束为止。
+选读 [TS 07 §7.3～7.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第07章-工具调用FunctionCalling.md)。上周的文本客户端仍服务于问答页面。这里新建 `server/agent/loop.ts`，理解两种响应后，保存完整文件。今天只跟踪 `parseStep`，明天再拆解 `runLoop`。
 
 ```text
 finish_reason = stop       → 读取最终文本
@@ -429,7 +440,7 @@ console.log('BAD_CALL checked')
 
 **两个重复条件**　相同的调用编号说明协议层重放。不同编号但设备相同，可能在重复执行同一个业务查询。本题先把参数解析成规范的设备编号再做比较，所以多一个空格无法绕过去重。
 
-选读 [TS 08 §8.3～8.5](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第08章-手写Agent循环ReAct.md)。补全上节 `runLoop`。先自己手写下面的四条消息，再去看测试里的脚本模型。
+选读 [TS 08 §8.3～8.5](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/03-Agent篇/第08章-手写Agent循环ReAct.md)。打开上节的 `runLoop`，在纸上模拟每轮的 `history` 和 `rows`。先自己手写下面的四条消息，再去看测试里的脚本模型。
 
 | 顺序 | 发出者 | 数据 |
 |---|---|---|
@@ -546,9 +557,59 @@ npm run typecheck
 npm run build
 ```
 
-**第 2 小时**　演示三条路径。先让 A 查到 701，再让 B 请求同一设备触发拒绝，最后用 count 断言证明重复申请只查一次。若 Nuxt 页面仍是 M1 和 M2，这符合本周设计。新代码从命令行执行，没有把测试身份暴露给浏览器。
+**第 2 小时**　演示四条路径。先让 A 查到 701，再让 B 请求同一设备触发拒绝，再用 count 断言证明重复申请只查一次，最后让模型直接猜答案。若 Nuxt 页面仍是 M1 和 M2，这符合本周设计。新代码从命令行执行，没有把测试身份暴露给浏览器。
 
-**第 3 小时**　做 30 分钟模拟面试，再用 30 分钟复盘。白板题“只查一次数据库，为什么要用 Agent？”固定报表直接调用查询即可。这里借此训练模型提出请求、服务端执行、工具结果回填的机制。等用户可能需要查手册、做多步追问时，再衡量让模型选择工具的成本。
+把下面的实验粘到工程根目录的 PowerShell 7。`next` 模拟模型，真正的 SQL 只在传给 `runLoop` 的第四个参数中执行。`count` 统计进入查询函数的次数，包含被拒绝的调用。观察消息中的 `c1` 如何从申请传给回执。
+
+```powershell
+@'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+import { listAlarms } from './server/agent/alarms.ts'
+import { runLoop } from './server/agent/loop.ts'
+
+const db = new PGlite()
+try {
+  await db.exec(await readFile('tests/solar-701.sql', 'utf8'))
+  for (const mode of ['normal', 'cross', 'repeat', 'guess']) {
+    let count = 0
+    const user = { site: mode === 'cross' ? 'B' : 'A' }
+    const query = device => { count++; return listAlarms(db, user, device) }
+    const next = async history => {
+      if (mode === 'normal') console.dir(history, { depth: null })
+      if (mode === 'guess' || (history.length > 1 && mode !== 'repeat'))
+        return { finish_reason: 'stop', message: { role: 'assistant', content: '[701]' } }
+      const id = history.length === 1 ? 'c1' : 'c2'
+      return { finish_reason: 'tool_calls', message: {
+        role: 'assistant', content: null, tool_calls: [{
+          id, type: 'function',
+          function: { name: 'listUnassignedAlarms', arguments: '{"deviceId":"INV-001"}' },
+        }],
+      } }
+    }
+    const task = runLoop('有哪些未建单告警？', 'INV-001', next, query)
+    if (mode === 'normal') {
+      const result = await task
+      assert.equal(result.rounds, 2)
+      assert.deepEqual(result.rows.map(r => r.id), [701])
+      console.table(result.rows)
+    } else {
+      const reason = { cross: /FORBIDDEN/, repeat: /REPEATED_CALL/, guess: /UNSUPPORTED_RESULT/ }
+      await assert.rejects(task, reason[mode])
+    }
+    assert.equal(count, mode === 'guess' ? 0 : 1)
+    console.log(mode, count)
+  }
+} finally {
+  await db.close()
+}
+'@ | node --input-type=module
+```
+
+预期最后四种模式的计数依次为 1、1、1、0。`cross` 进入了授权检查，但没有拿到告警。`repeat` 的第二次申请用了新编号，仍然在进入查询前被拦下。`guess` 直接猜中 701，因为没有查库而失败。
+
+**第 3 小时**　做 30 分钟模拟面试，再用 30 分钟复盘。白板题“只调用一次查询工具，为什么要用 Agent？”一次工具调用内部先查设备是否可见，再查告警，合计两条 SELECT。固定报表直接调用查询即可。这里借此训练模型提出请求、服务端执行、工具结果回填的机制。等用户可能需要查手册、做多步追问时，再衡量让模型选择工具的成本。
 
 **第 4 小时**　按岗位分组查看已满一周的投递。几乎没有有效沟通时，修改简历首屏、请同行反馈或找内推。个人项目准确写成“用脚本模型和 PGlite 验证了工具调用、跨站拒绝和重复执行保护”。保留半天机动。
 

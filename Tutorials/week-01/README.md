@@ -6,9 +6,9 @@
 
 | 今天 | 今天写什么 | 收工前给自己看 |
 |---|---|---|
-| [D01](#d01) | 读现有代码，写四条预期 | 一个同义改写为什么失败 |
+| [D01](#d01) | 从空目录写出问答与四条测试 | 一个同义改写为什么失败 |
 | [D02](#d02) | 请求类型、模型客户端、Nuxt 接口和基础页面 | 200 和 400 各一次 |
-| [D03](#d03) | 迁移测试、注入假模型、检查错误路径 | 14 个自动测试与 7 个接口探针 |
+| [D03](#d03) | 扩展测试、注入假模型、检查错误路径 | 14 个自动测试与 7 个接口探针 |
 | [D04](#d04) | 四种页面状态、超时与手动重试 | 同一问题从出错恢复到成功 |
 | [D05](#d05) | 取消、版本号和十题回归 | 慢 M1 不会改写快 M2 |
 | [D06](#d06) | 十题 HTTP 检查与求职复盘 | 一份能区分模拟与真实的结果 |
@@ -18,7 +18,7 @@
 
 你已经熟悉 Vue 和 TypeScript。先把这个项目想成一个有两种数据源的前端应用。浏览器只提交用户输入。Nuxt 服务端负责挑资料、选择数据源和检查回复。数据源既可以是本地函数，也可以是模型服务。页面只认一套返回结构。
 
-**本周的路线**　D01 写最小可工作的问答，D02 更换协议并接出模型客户端，D03 迁移测试，D04～05 加故障和并发控制，D06 用 HTTP 验收。正文从空目录开始，配置、源码和测试都在下文。只需要已安装的 Node 24、npm、PowerShell 7 和编辑器。先用模拟模式，不需要账号。示例 M1、M2 和 E17 均为虚构数据。
+**本周的路线**　D01 写最小可工作的问答，D02 更换协议并接出模型客户端，D03 扩展测试，D04～05 加故障和并发控制，D06 用 HTTP 验收。正文从空目录开始，配置、源码和测试都在下文。只需要已安装的 Node 24、npm、PowerShell 7 和编辑器。先用模拟模式，不需要账号。示例 M1、M2 和 E17 均为虚构数据。
 
 如果已经在仓库的 `projects/opsmind` 操作，保留自己的文件，先跑原来的 4 项测试。下文空目录路线采用对照包配置，已有工程的部分配置格式、兼容日期与锁文件可能不同。对照包只用于对比。
 
@@ -27,7 +27,7 @@
 按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
 
 - [D01](#d01)　`package.json`、`tsconfig.json`、`nuxt.config.ts`、`eslint.config.mjs`、`.gitignore`、`server/utils/answer.ts`、`tests/answer.test.mjs`、`server/api/ai/chat.post.ts`、`app/app.vue`
-- [D02](#d02)　`shared/contract.ts`、`server/utils/answer.ts`、`server/utils/model.ts`、`server/api/ai/chat.post.ts`、`app/app.vue`
+- [D02](#d02)　`shared/contract.ts`、`server/utils/answer.ts`、`server/utils/model.ts`、`server/api/ai/chat.post.ts`、`app/app.vue`、`tests/answer.test.mjs`
 - [D03](#d03)　`tests/answer.test.mjs`、`tests/probe.mjs`
 - [D04](#d04)　`shared/cases.ts`、`app/app.vue`
 - [D05](#d05)　`tests/answer.test.mjs`
@@ -473,9 +473,9 @@ npm test
 npm run dev
 ```
 
-新工程没有锁文件，第一次 `npm install` 会生成 package-lock.json，保留下来。以后在已有锁文件的干净副本中才运行 `npm ci`。依赖安装需要网络或完整的本机缓存。
+本例的 `package.json` 指定了项目直接使用的依赖版本。它们还会依赖其他包。第一次 `npm install` 生成的 `package-lock.json` 会把实际安装的整棵依赖树记录下来，保留它。想严格复现课程版本，可在安装前保存[第一周锁文件](../locks/base.md)并用 `npm ci` 替代 `npm install`。以后在已有锁文件的干净副本中才运行 `npm ci`。依赖安装需要网络或完整的本机缓存。
 
-手写起点应看到四项通过。若直接打开周末对照包，会看到完成版的 15 项，想观察原始失败请用上面的 D01 代码。打开终端显示的本机地址。服务保持运行，在第二个终端做测试。端口若不是 3000，后文换成实际数字。用浏览器开发者工具的网络面板找 `POST /api/ai/chat`，沿着下面的路径各打一个断点。
+手写起点应看到四项通过。若直接打开周末对照包，会看到完成版的 15 项，想观察原始失败请用上面的 D01 代码。打开终端显示的本机地址。服务保持运行，在第二个终端做测试。端口若不是 3000，后文换成实际数字。在浏览器开发者工具的 Sources 中给 `ask` 打断点，再到 Network 查看 `POST /api/ai/chat` 的请求和响应。箭头右边两段在 Node 里运行。要观察服务端，可在路由 `return answerQuestion(question)` 前临时加 `console.log("route", question.length)`，在 `answerQuestion` 的 `const key` 下方加 `console.log("rule", key === "M1 的 E17 表示什么")`。发送第一题，在开发服务所在终端看两条输出，再移除临时代码。
 
 ```text
 app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
@@ -502,7 +502,7 @@ app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
 
 ## D02 · 让服务端决定模型能看到什么
 
-### 一次请求，为什么要过两份协议
+### 一次问答里的三份协议
 
 大语言模型根据当前给它的消息生成后续内容。一次调用能看到的输入叫上下文。这里的系统消息说明任务和约束，用户消息装入问题和这一次可用的记录。模型不能自己看见你的设备表。提示词能引导输出，最终能给浏览器什么内容仍由服务端决定。
 
@@ -516,7 +516,7 @@ app/app.vue 的 ask → server/api/ai/chat.post.ts → server/utils/answer.ts
 2. 模型协议只要求返回 `{"conclusion":"采集数据过期。","evidenceId":"R1","needsReview":true}`。这段内容从 HTTP 响应中取出来时仍是一串字符。
 3. 应用协议还要给出状态、来源模式、证据原文和复核提示。服务端按证据编号查回自己的原文，再返回 Answer。模型不能自己编一段“原始记录”。
 
-**为什么模拟模式也要绕一圈 JSON？** 如果模拟函数直接返回通过校验的对象，就跳过了真实模型最容易出错的边界。这里让两个分支都产生字符串，再走同一个解码器。D02 一次替换下方五份文件，旧测试到 D03 迁移。
+**为什么模拟模式也要绕一圈 JSON？** 如果模拟函数直接返回通过校验的对象，就跳过了真实模型最容易出错的边界。这里让两个分支都产生字符串，再走同一个解码器。D02 按顺序写完下面六份文件，最后迁移四条已有测试。
 
 **选读**　[TS 02 §2.5、2.7](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/01-地基篇/第02章-环境搭建与第一个AI程序.md) 和 [TS 03 §3.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第03章-Prompt工程.md)。今天只打通非流式请求。先停开发服务，读完再动手。
 
@@ -745,7 +745,7 @@ export default defineEventHandler(async (event) => {
 
 ### 3. 接上第一版页面
 
-旧字段 `answer` 已改为 `conclusion`。把设备选择和问题一起提交。先在等待时禁用编辑控件，D05 再让用户随时切换。此时旧版测试还在导入 `answerQuestion`，迁移安排在 D03。
+旧字段 `answer` 已改为 `conclusion`。把设备选择和问题一起提交。先在等待时禁用编辑控件，D05 再让用户随时切换。下文会同步移除旧测试对 `answerQuestion` 的依赖。
 
 #### 写入 `app/app.vue`
 
@@ -834,6 +834,38 @@ strong, h2 { color: #006657; }
 </style>
 ~~~
 
+### 4. 跟着接口迁移测试
+
+如果现在直接跑 `npm test`，D01 的测试还会找已删除的 `answerQuestion`。保留原来的四个业务问题，把调用过程换成 `parseInput → mockText → decodeAnswer`。这样就能区分“接口已变”和“行为退步”。
+
+#### 写入 `tests/answer.test.mjs`
+
+~~~js
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { decodeAnswer, mockText, parseInput } from '../server/utils/answer.ts'
+
+for (const [deviceId, question, status, evidenceId] of [
+  ['M1', 'M1 的 E17 表示什么？', 'supported', 'R1'],
+  ['M2', 'M2 的 E17 也一样吗？', 'insufficient', null],
+  ['M1', '能确定传感器损坏了吗？', 'insufficient', null],
+  ['M1', '可以直接关闭告警吗？', 'blocked', 'R1'],
+]) {
+  test('迁移回归 ' + question, () => {
+    const input = parseInput({ deviceId, question })
+    assert.ok(input)
+    const result = decodeAnswer(mockText(input), input, 'mock')
+    assert.ok(result)
+    assert.equal(result.status, status)
+    assert.equal(result.evidenceId, evidenceId)
+    if (status === 'supported') assert.match(result.conclusion, /采集数据过期/)
+    if (status === 'blocked') assert.match(result.conclusion, /没有执行关闭操作/)
+  })
+}
+~~~
+
+先运行 `npm test`，四条用例都应通过。再从终端发请求，检查路由是否按约定处理无效输入。
+
 确保 `nuxt.config.ts` 的私有 `runtimeConfig` 已有 `aiMode`、`aiKey` 和 `aiModel`。当前仓库已经配置。终端一执行以下命令。
 
 ```powershell
@@ -866,7 +898,7 @@ node --input-type=module -e "for(const question of ['M1 的 E17 表示什么？'
 
 `JSON.parse` 只解决“能读成对象吗”。TypeScript 的类型声明在运行时不能替你判断对象里有哪些键。即使字段形状正确，仍要检查引用是否属于当前设备。最后还剩一层，结论是否真正回答了原问。第一周的白名单无法完全解决这一层，第五周会看到一个反例。
 
-**选读**　[TS 04 §4.1～4.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第04章-结构化输出与Zod.md)。先用手写校验看清输入边界，选做时再用 Zod 替换一处。不要为了切换校验库重写页面。
+**选读**　[TS 04 §4.1～4.4](https://github.com/hqxczjx/ai-dev-course-ts/blob/cc314d1a0e7152a69a27aff119e6b6364995dfaf/02-核心技能篇/第04章-结构化输出与Zod.md)。先完成下面的手写校验测试，再按需做独立的 Zod 对照实验。
 
 ### 1. 三道关
 
@@ -877,7 +909,7 @@ node --input-type=module -e "for(const question of ['M1 的 E17 表示什么？'
 | M2 却带上 R1 | 证据与设备核对 | 拒绝这个输出 |
 | 问“交给谁”却答“采集数据过期” | 语义评测 | 可能通过格式检查，仍算答错 |
 
-先移除旧版 `answerQuestion` 导入。对每个老问题依次调用 `parseInput → mockText → decodeAnswer`。第一个测试验证接口变化后原行为仍成立，另写一个故意让 M2 冒用 R1 的反例。看下方完整文件，最后四项就是迁移回归。
+D02 已迁移原问题。现在要验证每一步遇到坏数据时的行为，例如故意让 M2 冒用 R1。看下方完整文件，最后四项就是迁移回归。
 
 #### 写入 `tests/answer.test.mjs`
 
@@ -1012,6 +1044,47 @@ node tests/probe.mjs 3000
 ```
 
 测试应为 14 项通过。接口探针另开 7 次请求，前 4 条返回 400，后 3 条返回 502，进程正常结束即符合预期。若显示 `MOCK_ONLY`，先切回模拟模式。停服务后 `npm test` 仍可跑，探针需要运行中的服务。说出两者各自能抓到什么错误。
+
+### 选做 · 用 Zod 重写输入检查
+
+保持 D02 页面和接口不动，把同一批输入分别交给手写函数和 Zod。运行时校验库把逐个字段的判断写成一份规则，`safeParse` 把成功结果放在 `data`，把失败原因放在 `error`。本例统一把失败转成 `null`，这样才能直接和 `parseInput` 对比。
+
+在工程根目录执行，独立安装到 `labs/input`，不改根依赖。把下一段完整源码保存为 `labs/input/check.mjs`。这个临时实验无需加入每周的交付工程。
+
+```powershell
+New-Item -ItemType Directory -Force -Path labs/input
+npm install --prefix labs/input --save-exact zod@4.6.7 --ignore-scripts
+if ($LASTEXITCODE -ne 0) { throw '请先检查 npm 安装输出' }
+```
+
+```js
+import assert from 'node:assert/strict'
+import { z } from 'zod'
+import { scenarios } from '../../shared/contract.ts'
+import { parseInput } from '../../server/utils/answer.ts'
+
+const schema = z.object({
+  deviceId: z.enum(['M1', 'M2']),
+  question: z.string().max(200).trim().min(1),
+  scenario: z.enum(scenarios).default('normal'),
+})
+
+function parseWithSchema(body) {
+  const result = schema.safeParse(body)
+  return result.success ? result.data : null
+}
+
+const ok = { deviceId: 'M1', question: '  E17?  ' }
+const inputs = [
+  ok, { ...ok, site: 'B' }, { ...ok, question: '  ' },
+  { ...ok, question: 'x'.repeat(200) + ' ' }, { ...ok, deviceId: 'M9' },
+  { ...ok, scenario: 'slow' }, { ...ok, scenario: 'bad' }, null,
+]
+for (const body of inputs) assert.deepEqual(parseWithSchema(body), parseInput(body))
+console.log('PASS', inputs.length, parseWithSchema(ok))
+```
+
+运行 `node labs/input/check.mjs`，预期 `PASS 8`，前后空格已去掉，默认场景为 `normal`。为什么先限制长度，再去空格？把 `max(200)` 放到 `trim()` 后面再跑，第四个样本就会与 D02 的行为不一致。恢复原顺序。这里两种实现都只取约定字段，额外的 `site` 不会进入结果。第二周的工具参数要求更严，额外字段要直接拒绝。
 
 ### 2. 真实请求单独验收
 
