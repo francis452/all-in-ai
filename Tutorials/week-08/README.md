@@ -2,6 +2,8 @@
 
 **2 月 19～25 日 · D50～56**　[日历](../../ai-learning-roadmap-2027.md#week8) · [第七周](../week-07/README.md) · [本周完整对照包](./week-08.zip)
 
+**从 Markdown 接着写**　沿用[上周正文](../week-07/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 7 ./before-w8`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
+
 值班员问“修 E17 费用多少”，系统查到一段准确的 E17 手册原文。原文只说怎么核对采集时间，拿它回答报价合适吗？如果改成只接受带告警码或手册关键词的问题，“数据不刷新”又会怎样？
 
 本周把第三周的 `review` 保持不变。在证据核验之后多问一句“展示这段原文，还是转人工”。让两个版本对同一批问题做决定，留下能重跑的报告。周末交付一页结论和一条能追到具体阶段的失败记录。
@@ -20,15 +22,13 @@
 
 **先分清两个实验。** 默认的 `simulate-v1` 用两段固定规则模拟两种行为，验证题库、配对、归因和报告。修改提示词文本不会改变离线结果。选做的 `--live` 才把两版提示词发给在线模型，只比较最后一步的展示决策。两个实验的工具调用都由脚本驱动，数据库查询、检索、权限和引文校验执行原有代码。报告分开保存，不能混用数字。
 
-**从 Markdown 接着写**　沿用[上周正文](../week-07/README.md)的工程。想单练本周，可在仓库根目录运行 `node Tutorials/from-markdown.mjs 7 ./before-w8`，进入新目录执行 `npm ci`。若未保存[依赖附录](../README.md)，改用 `npm install`。以下路径均相对这个工程根目录。
-
 **实验对象**　先用正常路径讲清一次判分。Q01 有正确原文，参考答案为 QUOTE_A。末步标签 QUOTE 表示允许展示，代码再用证据所属站点把它转换成 QUOTE_A。最后才做精确比较。模型永远不能看到本题参考答案。
 
 ### 本周文件怎么接起来
 
 按天往下读。标有“写入”的代码块给出该路径的完整内容。同名文件再次出现时整份替换，其他文件沿用。命令、示意数据和局部实验单独标出。
 
-- [D50](#d50)　`server/eval/compare.ts`
+- [D50](#d50)　`server/eval/decision.ts`、`server/eval/compare.ts`
 - [D51](#d51)　`tests/dev.mjs`
 - [D52](#d52)　`server/eval/decision.ts`、`tests/compare.mjs`、`tests/week8.mjs`
 - [D54](#d54)　`tests/compare.test.mjs`
@@ -59,7 +59,15 @@
 
 假设题 1 从通过变失败，题 2 从失败变通过，题 3 的 B 请求超时。两版共同完成 2 题，各过 1 题。新增失败是题 1，恢复通过是题 2，异常是题 3/B。把所有行按题号分组，不能把两个数组按下标直接拼起来。
 
-手写时先在根目录执行 `New-Item -ItemType Directory -Force -Path server/eval`，再新建 `server/eval/compare.ts`。开头的 `import type { Version }` 来自 [D52 的 decision.ts](#d52)。手写时先在同目录建 decision.ts，仅写一行 `export type Version = 'A' | 'B'`，D52 用完整文件替换这一行。把正确引文独立写进 facts。若直接用当前检索函数的输出当标准答案，错误版本也会自证正确。`trace` 只保留允许记录的字段，`compare` 按题号找 A 和 B，把双方都实际得到判断的题放进共同分母。任一侧异常或明确跳过就整对排除。缺失记录、重复记录、同题标准不同则直接报错。
+手写时先在根目录执行 `New-Item -ItemType Directory -Force -Path server/eval`。评分器用 `import type` 引用策略版本。它只在类型检查时需要这个定义，直接运行 JS 未必会发现缺少文件。今天先定义两个可选的版本名，[D52](#d52) 再用完整策略替换。
+
+#### 写入 `server/eval/decision.ts`
+
+~~~ts
+export type Version = 'A' | 'B'
+~~~
+
+下面新建评分器。把正确引文独立写进 facts。若直接用当前检索函数的输出当标准答案，错误版本也会自证正确。`trace` 只保留允许记录的字段，`compare` 按题号找 A 和 B，把双方都实际得到判断的题放进共同分母。任一侧异常或明确跳过就整对排除。缺失记录、重复记录、同题标准不同则直接报错。
 
 #### 写入 `server/eval/compare.ts`
 
@@ -436,12 +444,15 @@ Q01/B 进入判断时抛错，Q02/A 跳过，退出码为 2。报告仍有 20 �
 
 请求编号用于定位某一次执行，题号用于在 A、B 之间配对，span 用于表示某一阶段做了什么。一次失败的请求仍可能拥有五个成功阶段。先根据 requestId 找到这一行，再按数组顺序查找停止处，最后回到题目输入检查语义。原始问题和密钥没有必要出现在这份跟踪文件中。
 
-重跑一次离线开发集，再在同一 PowerShell 窗口执行以下命令。先用题号选中失败的请求，再只拿 requestId 追查。日常支持场景可以直接从反馈里的请求编号开始。
+在工程根目录执行以下命令。它重跑一次离线开发集，从这次输出中提取报告目录，避免读到其他实验或交接副本。先用题号选中失败的请求，再只拿 requestId 追查。日常支持场景可以直接从反馈里的请求编号开始。
 
 ```powershell
-node tests/week8.mjs
-$dir = Get-ChildItem -Directory reports | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-$rows = Get-Content -LiteralPath (Join-Path $dir.FullName 'traces.jsonl') -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json }
+$run = node tests/week8.mjs
+if ($LASTEXITCODE -ne 0) { throw '预期离线开发集运行成功，请检查评测输出' }
+$dir = [regex]::Match(($run -join "`n"), 'reports/[0-9a-f-]{36}').Value
+if (-not $dir -or -not (Test-Path -LiteralPath "$dir/traces.jsonl")) { throw '未找到本次轨迹文件' }
+$dir
+$rows = Get-Content -LiteralPath (Join-Path $dir 'traces.jsonl') -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json }
 $bad = $rows | Where-Object { $_.id -eq 'Q03' -and $_.version -eq 'B' }
 $rows | Where-Object requestId -eq $bad.requestId | Select-Object id,version,expected,actual,status | Format-Table
 $bad.spans | Format-Table
@@ -556,9 +567,12 @@ test('用替身检查在线请求只切换系统提示词', async () => {
 
 ```powershell
 node --test tests/compare.test.mjs
-node tests/week8.mjs --fault
-$dir = Get-ChildItem -Directory reports | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-Get-ChildItem -LiteralPath $dir.FullName -File | Select-String -Pattern 'PRIVATE_SENTINEL|INV-|PV-|callId|网关日志'
+$run = node tests/week8.mjs --fault
+if ($LASTEXITCODE -ne 2) { throw '故障演练应返回 2，请检查评测输出' }
+$dir = [regex]::Match(($run -join "`n"), 'reports/[0-9a-f-]{36}').Value
+if (-not $dir -or -not (Test-Path -LiteralPath "$dir/traces.jsonl")) { throw '未找到本次轨迹文件' }
+$dir
+Get-ChildItem -LiteralPath $dir -File | Select-String -Pattern 'PRIVATE_SENTINEL|INV-|PV-|callId|网关日志'
 ```
 
 七项测试通过，故障演习仍应返回 2，末行扫描无命中。把测试副本中 `trace` 的白名单投影临时改为直接保存 spans，观察含 `SECRET` 的测试失败，然后恢复。扫描只能覆盖已知样例，字段白名单和业务侧校验都要保留。
