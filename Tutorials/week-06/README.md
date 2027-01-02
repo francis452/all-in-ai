@@ -1,6 +1,8 @@
-# 第 6 周｜为什么一条告警查得慢，翻页时还少了一条？
+# 第 6 周｜从告警日报到零售实收，怎样核对两种业务口径？
 
 **2 月 5～11 日 · D36～42**　[日历](../../ai-learning-roadmap-2027.md#week6) · [第五周](../week-05/README.md) · [本周完整对照包](./week-06.zip) · [D41 验收](#d41) · [13 周目录](../README.md)
+
+**本周交付练习**　[D40 · 第二个行业](#fde)　交付实收核对单，解释为什么数字变化不能证明原因。用当天复盘时段的 15～20 分钟，记录在工程外。
 
 **练习起点**　沿用[上周工程](../week-05/README.md)。单练时，在课程仓库根目录运行 `node Tutorials/from-markdown.mjs 5 ./before-w6`，成功后进入 `before-w6`。有 `package-lock.json` 用 `npm ci`，无锁文件用 `npm install`。后续命令默认在练习工程根目录执行。
 
@@ -10,13 +12,13 @@
 |---|---|---|
 | [D36](#d36) | 事件循环和 I/O | 从时间线指出阻塞发生在哪 |
 | [D37](#d37) | 总超时与主动取消 | 第一轮耗时要从后续预算扣掉 |
-| [D38](#d38) | 站点日报 | 零告警站点仍有行，跨日不重算 |
-| [D39](#d39) | 每站最新记录与游标翻页 | 同一秒的 705、704 一条都不少 |
-| [D40](#d40) | 三万行数据的查询计划 | 先证明结果一致，再比较代价 |
+| [D38](#d38) | 站点日报与[零售样本](#sales) | 列出统计口径与干扰行 |
+| [D39](#d39) | 稳定分页与销售工具 | 同秒记录不漏，租户由服务端限定 |
+| [D40](#d40) | 执行计划与销售验收 | 解释索引选择，交付跨行业报表 |
 | [D41](#d41) | 技术面复盘 | 一道题能讲清现象、证据和取舍 |
 | [D42](#d42) | 休息 | 不补课 |
 
-本周新增六个文件，不需要安装 labs 下的独立依赖。默认使用 Node 24、PowerShell、PGlite 内存库和脚本模型。先运行 `node --test tests/*.test.mjs`，确认上周 54 项通过。所有报表脚本每次新建练习库，互不污染。
+本周新增十一个文件，不需要安装 labs 下的独立依赖。默认使用 Node 24、PowerShell、PGlite 内存库和脚本模型。先运行 `node --test tests/*.test.mjs`，确认上周 54 项通过。所有报表脚本每次新建练习库，互不污染。
 
 **先把“慢”拆开。** 用户看到页面等待，原因可能在 JS 主线程、模型服务或 SQL。今天要练的是用证据排除其中两个。每次实验都先写下输入、期待的顺序或返回集，再比较耗时。
 
@@ -26,8 +28,9 @@
 
 - [D36](#d36)　`tests/event-loop.mjs`
 - [D37](#d37)　`server/agent/budget.ts`、`tests/budget.test.mjs`
-- [D38](#d38)　`tests/report.sql`、`tests/reports.mjs`
-- [D40](#d40)　`tests/plan.mjs`
+- [D38](#d38)　`tests/report.sql`、`tests/reports.mjs`、`tests/sales.sql`
+- [D39](#d39)　`server/agent/sales.ts`、`tests/shop.mjs`
+- [D40](#d40)　`tests/plan.mjs`、`tests/sales.test.mjs`、`tests/sales.mjs`
 
 <a id="d36"></a>
 
@@ -438,6 +441,63 @@ node tests/reports.mjs
 
 **面试练习**　为什么可以直接连工单表再数告警？本练习的 alarm_id 有唯一约束。业务若改成每条告警允许多张工单，直接连接可能把告警重复计数。试写先按 alarm_id 聚合或用 EXISTS 的方案。报表是本地全站练习，实际用户查询要先限定可见站点。
 
+<a id="sales"></a>
+
+### 迁移实验 1 / 3 · 和第二个客户算清账（30 分钟）
+
+一家虚构的零售公司问“去年四季度实收少了，能不能用 AI 查一下原因？”先约定比较 2026 年 10 月与 12 月的已支付金额，11 月只展示趋势。先按区域找**少收金额最大**的一组，再追问该区按商品怎么拆。缺少退款、单价和流量资料，不能断言变化原因。
+
+用 D38～40 的 SQL 和项目时间完成，替换重复口述和第二轮调参。先手算表，再写工具，最后用测试跑两轮对话。单练时按周首命令生成第五周副本。
+
+#### 写入 `tests/sales.sql`
+
+~~~sql
+CREATE TABLE receipts (
+  tenant text NOT NULL,
+  region text NOT NULL,
+  product text NOT NULL,
+  month_start date NOT NULL,
+  status text NOT NULL,
+  yuan integer NOT NULL CHECK (yuan >= 0)
+);
+-- 每行是一项月度汇总，金额用整元。实际交易还需约定退款、币种和时区。
+INSERT INTO receipts VALUES
+  ('shop','华东','文具','2026-10-01','paid',900),
+  ('shop','华东','文具','2026-11-01','paid',650),
+  ('shop','华东','文具','2026-12-01','paid',500),
+  ('shop','华东','箱包','2026-10-01','paid',300),
+  ('shop','华东','箱包','2026-11-01','paid',300),
+  ('shop','华东','箱包','2026-12-01','paid',300),
+  ('shop','华南','文具','2026-10-01','paid',400),
+  ('shop','华南','文具','2026-11-01','paid',450),
+  ('shop','华南','文具','2026-12-01','paid',500),
+  ('shop','华南','箱包','2026-10-01','paid',200),
+  ('shop','华南','箱包','2026-11-01','paid',200),
+  ('shop','华南','箱包','2026-12-01','paid',200),
+  ('shop','华东','文具','2026-12-01','pending',8000),
+  ('shop','华东','文具','2027-01-01','paid',7000),
+  ('other','华东','文具','2026-12-01','paid',9000);
+~~~
+
+遮住答案，分别算两区的月度实收。只漏掉租户条件，哪个值会改变？再用下列临时命令验算。此处固定身份模拟服务端登录。
+
+```powershell
+@'
+import { PGlite } from '@electric-sql/pglite'
+import { readFile } from 'node:fs/promises'
+const db = new PGlite()
+try {
+  await db.exec(await readFile('tests/sales.sql', 'utf8'))
+  console.table((await db.query(
+    "SELECT region, sum(yuan) AS dec FROM receipts WHERE tenant=$1 AND status='paid' AND month_start='2026-12-01' GROUP BY region",
+    ['shop']
+  )).rows)
+} finally { await db.close() }
+'@ | node --input-type=module
+```
+
+华东 12 月应为 800 元，华南 700 元。只漏掉租户条件，华东就成了 9800 元。若客户只需要定期发这张表，定时 SQL 已够用。下一步再练如何让用户追问商品明细。
+
 <a id="d39"></a>
 
 ## D39 · 按时间排序后，为什么还会漏掉 704？
@@ -476,6 +536,106 @@ node tests/reports.mjs --latest
 ```
 
 预期最后一行是 A 站逐页 705、704、703、701。临时把二元比较改为只比较时间，保留参数数量时可写 `a.occurred_at < $2::timestamptz AND $3::int IS NOT NULL`。第二页会直接跳到 703。恢复代码后复测。稳定排序解决同值歧义，跨页期间更新数据仍可能改变结果集，不能把它当作跨请求快照。
+
+### 迁移实验 2 / 3 · 把追问限定在已授权的结果里（50 分钟）
+
+第一轮问“按区域看实收”，第二轮问“这里少收最多的区域，按商品呢？”让脚本模型各申请一次工具。复用[第二周的 parseStep](../week-02/README.md#d11)，独立写销售参数校验。旧的 `runLoop` 校验设备编号和告警数组，不适合直接复用。
+
+- 工具只接受 `{"by":"region"}` 或 `{"by":"product"}`。租户取自本轮服务端会话。追问时重新查当前授权范围的区域合计，不信任上轮传回的区域或金额。这里的追问指同一范围下的两次脚本请求，不含自由对话、长期记忆或自然语言转 SQL。
+- 两次查询都只读。三个完整月份才能比较，缺数据先停。样本约定每个已出现的区域和商品每月都有汇总，零实收也应显式写 0。实际接入还要核对商品主数据与批次完整性。
+- 先把变化量从小到大排，再取首行。没有下降或最大降额并列时请用户澄清。这里用确定性模板展示数字，不让模型改写金额。
+
+#### 写入 `server/agent/sales.ts`
+
+~~~ts
+import type { PGlite } from '@electric-sql/pglite'
+import { parseStep } from './loop.ts'
+
+type Session = { tenant: string, canReadSales: boolean } | null
+type Amounts = { label: string, oct: number | null, nov: number | null, dec: number | null }
+
+async function totals(db: PGlite, tenant: string, region: string | null) {
+  const { rows } = await db.query<Amounts>(`
+    SELECT CASE WHEN $2::text IS NULL THEN region ELSE product END AS label,
+           sum(yuan) FILTER (WHERE month_start = '2026-10-01')::int AS oct,
+           sum(yuan) FILTER (WHERE month_start = '2026-11-01')::int AS nov,
+           sum(yuan) FILTER (WHERE month_start = '2026-12-01')::int AS dec
+    FROM receipts
+    WHERE tenant = $1 AND status = 'paid'
+      AND month_start IN ('2026-10-01', '2026-11-01', '2026-12-01')
+      AND ($2::text IS NULL OR region = $2)
+    GROUP BY 1 ORDER BY 1`, [tenant, region])
+  if (!rows.length) throw new Error('NO_DATA')
+  return rows.map(({ label, oct, nov, dec }) => {
+    if (oct === null || nov === null || dec === null) throw new Error('INCOMPLETE')
+    return { label, oct, nov, dec, delta: dec - oct }
+  }).sort((a, b) => a.delta - b.delta)
+}
+
+export async function salesTurn(db: PGlite, session: Session, choice: unknown) {
+  if (!session?.canReadSales || !session.tenant) throw new Error('FORBIDDEN')
+  const step = parseStep(choice)
+  if (step.kind !== 'tool' || step.name !== 'paidTrend') throw new Error('BAD_TOOL')
+  const args: unknown = JSON.parse(step.argsJson)
+  if (!args || typeof args !== 'object' || Object.keys(args).join() !== 'by'
+    || !('by' in args) || (args.by !== 'region' && args.by !== 'product'))
+    throw new Error('BAD_SCOPE')
+
+  const areas = await totals(db, session.tenant, null)
+  const first = areas[0]
+  if (args.by === 'region') return { id: step.id, scope: '各区', rows: areas }
+  if (!first || first.delta >= 0 || first.delta === areas[1]?.delta)
+    throw new Error('CLARIFY')
+  const rows = await totals(db, session.tenant, first.label)
+  for (const month of ['oct', 'nov', 'dec'] as const) {
+    if (rows.reduce((sum, item) => sum + item[month], 0) !== first[month])
+      throw new Error('RECHECK_TOTAL')
+  }
+  return { id: step.id, scope: first.label, rows }
+}
+~~~
+
+#### 写入 `tests/shop.mjs`
+
+~~~js
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+
+export async function shop() {
+  const db = new PGlite()
+  try {
+    await db.exec(await readFile(new URL('./sales.sql', import.meta.url), 'utf8'))
+    return db
+  }
+  catch (error) {
+    await db.close()
+    throw error
+  }
+}
+
+export const analyst = { tenant: 'shop', canReadSales: true }
+
+// 两句固定问法的录制协议。只演练工具分派，不评估自然语言理解。
+export function request(id, args, name = 'paidTrend') {
+  return { finish_reason: 'tool_calls', message: { tool_calls: [
+    { type: 'function', id, function: { name, arguments: JSON.stringify(args) } },
+  ] } }
+}
+~~~
+
+在工程根目录执行，下钻结果的第一行应为华东文具，变化量为 -400。把 `by` 改成 `region` 后应得到两个区域。
+
+```powershell
+@'
+import { shop, analyst, request } from './tests/shop.mjs'
+import { salesTurn } from './server/agent/sales.ts'
+const db = await shop()
+try { console.log(await salesTurn(db, analyst, request('t2', { by: 'product' }))) }
+finally { await db.close() }
+'@ | node --input-type=module
+```
+
+这里用静态样本，复查和下钻的总额必须相同。真实系统还要绑定数据批次或一致性快照，处理两次提问间数据更新的情况。明天故意改身份、造并列、删一个月，检查服务能否及时停止。
 
 <a id="d40"></a>
 
@@ -542,6 +702,132 @@ node tests/plan.mjs
 
 **面试练习**　如果查询改成“所有设备最近五条”，当前索引第一列还是合适的吗？说明查询形状、索引维护成本和写入开销之间的权衡。
 
+### 迁移实验 3 / 3 · 用反例验收客户报表（50 分钟）
+
+先抄测试标题，自己写期望。对应两次提问的参数由脚本给出，实际数字由数据库返回。让第二个客户拿到一份能独立复核的 Markdown 报告。审批仍只发生在工单案例，销售助手没有写入工具。
+
+#### 写入 `tests/sales.test.mjs`
+
+~~~js
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { analyst, request, shop } from './shop.mjs'
+import { salesTurn } from '../server/agent/sales.ts'
+
+let db
+before(async () => { db = await shop() })
+after(async () => { await db?.close() })
+const areas = request('s1', { by: 'region' })
+const detail = request('s2', { by: 'product' })
+
+test('区域实收只含本租户、本季度和已支付记录', async () => {
+  const result = await salesTurn(db, analyst, areas)
+  assert.equal(result.id, 's1')
+  assert.deepEqual(result.rows, [
+    { label: '华东', oct: 1200, nov: 950, dec: 800, delta: -400 },
+    { label: '华南', oct: 600, nov: 650, dec: 700, delta: 100 },
+  ])
+})
+test('追问找最大降额区，按商品逐月对账', async () => {
+  const result = await salesTurn(db, analyst, detail)
+  assert.equal(result.scope, '华东')
+  assert.equal(result.id, 's2')
+  assert.deepEqual(result.rows.map(x => [x.label, x.delta]), [['文具', -400], ['箱包', 0]])
+  assert.deepEqual(result.rows.map(x => x.nov), [650, 300])
+})
+test('未登录或追问前撤权都不返回销售数据', async () => {
+  await assert.rejects(salesTurn(db, null, areas), /FORBIDDEN/)
+  await salesTurn(db, analyst, areas)
+  await assert.rejects(salesTurn(db, { ...analyst, canReadSales: false }, detail), /FORBIDDEN/)
+})
+test('工具不能指定租户、区域、SQL 或写入操作', async () => {
+  for (const extra of [{ tenant: 'other' }, { region: '华南' }, { sql: 'SELECT 1' }])
+    await assert.rejects(salesTurn(db, analyst, request('x', { by: 'region', ...extra })), /BAD_SCOPE/)
+  await assert.rejects(salesTurn(db, analyst, request('x', { by: 'month' })), /BAD_SCOPE/)
+  await assert.rejects(salesTurn(db, analyst, request('x', {}, 'update')), /BAD_TOOL/)
+})
+test('没有任何可见记录时不推断实收为零', async () => {
+  await assert.rejects(salesTurn(db, { ...analyst, tenant: 'empty' }, areas), /NO_DATA/)
+})
+
+async function changed(sql, expected) {
+  await db.exec('BEGIN')
+  try {
+    await db.exec(sql)
+    await assert.rejects(salesTurn(db, analyst, detail), expected)
+  }
+  finally {
+    await db.exec('ROLLBACK')
+  }
+}
+
+test('区域总额仍有值，但某商品缺月，停止下钻', () =>
+  changed("DELETE FROM receipts WHERE product='文具' AND month_start='2026-11-01'", /INCOMPLETE/))
+test('没有下降时不编造问题区域', () =>
+  changed("UPDATE receipts SET yuan=0 WHERE month_start='2026-10-01'", /CLARIFY/))
+test('两区同降 400 时先澄清', () =>
+  changed("UPDATE receipts SET yuan=0 WHERE month_start='2026-12-01' AND region='华南' AND product='文具'", /CLARIFY/))
+~~~
+
+#### 写入 `tests/sales.mjs`
+
+~~~js
+import { mkdir, writeFile } from 'node:fs/promises'
+import { analyst, request, shop } from './shop.mjs'
+import { salesTurn } from '../server/agent/sales.ts'
+
+const db = await shop()
+try {
+  const summary = await salesTurn(db, analyst, request('s1', { by: 'region' }))
+  const detail = await salesTurn(db, analyst, request('s2', { by: 'product' }))
+  const lines = [
+    '# 实收核对单 · 虚构零售样本',
+    '', '2026 年第四季度 · shop · 已支付 · 元 · 变化 = 12 月减 10 月',
+    '来源 tests/sales.sql · 脚本工具请求 · 每个 █ 代表约 50 元，以数字为准。',
+  ]
+  for (const [question, result] of [
+    ['各区域实收怎么变？', summary],
+    ['少收最多的区域，按商品拆呢？', detail],
+  ]) {
+    lines.push('', '## ' + result.id + ' ' + question + '（' + result.scope + '）', '',
+      '| 分组 | 10 月 | 11 月 | 12 月 | 变化 | 12 月对照 |', '|---|---:|---:|---:|---:|---|')
+    for (const row of result.rows) {
+      const bar = '█'.repeat(Math.round(row.dec / 50))
+      lines.push('| ' + [row.label, row.oct, row.nov, row.dec, row.delta, bar].join(' | ') + ' |')
+    }
+  }
+  const total = summary.rows.reduce((sum, row) => sum + row.delta, 0)
+  lines.push('', '全店变化 ' + total + ' 元。仅能定位金额变化，原因待业务复核。')
+  const text = lines.join('\n') + '\n'
+  await mkdir('reports', { recursive: true })
+  await writeFile('reports/sales.md', text)
+  console.log(text)
+}
+finally {
+  await db.close()
+}
+~~~
+
+```powershell
+node --test tests/sales.test.mjs
+if ($LASTEXITCODE -ne 0) { throw '对照月份、租户和权限条件' }
+node tests/sales.mjs
+if ($LASTEXITCODE -ne 0) { throw '本轮失败，不使用此前的报告' }
+Get-Content reports/sales.md -Encoding utf8
+```
+
+**验收**　8 项通过。华东 1200 → 950 → 800，华南 600 → 650 → 700，全店变化 -300。华东文具少了 400，箱包持平，华南多了 100。能向业务方解释为什么全店少收 300 而非 400，再请对方补一份能区分销量和单价的证据。这里的脚本没有接入外部模型或真实销售系统。
+
+**刻意改坏一次**　在独立副本去掉 `status = 'paid'` 的过滤，保留租户限制。先预测华东 12 月会变成多少，再看第一条失败。恢复后重跑两条命令，把差异、回退方式和仍需确认的业务问题留给接手人。
+
+<a id="fde"></a>
+
+### FDE 交付练习 · 第二个行业
+
+拿出 D01 需求卡，为零售分析员再填一张。标明复用的是工具协议解析、PGlite 实验方式和先验权后查询的设计。重写的是租户规则、到账口径、分组 SQL 和追问条件。工单审批不在这个只读工具里。
+
+**过关**　不看代码，用 `reports/sales.md` 对账全店、区域、商品三层结果。解释为什么不能直接把另一家店的数据拼进来。若客户只想每天收到同一张表，提议先试定时报表，列出何时才值得接入模型。
+
 <a id="d41"></a>
 
 ## D41 · 关掉教程，做一次 30 分钟技术面
@@ -562,7 +848,7 @@ node tests/plan.mjs
 
 **第 2 小时**　选一个最薄弱的点，先制造失败，写一条能抓到它的断言，再修复。保留最小复现、失败输出和修复后结果。若本周面试有相同追问，优先用真实问题替换题单。
 
-**第 3 小时**　从仓库根目录执行 `node Tutorials/from-markdown.mjs 6 ./demo-w06` 并进入新目录，或使用手写工程的独立副本。先做完整验证，再单独检查命令行实验。后面的四次脚本调用不计入自动测试总数。
+**第 3 小时**　从仓库根目录执行 `node Tutorials/from-markdown.mjs 6 ./demo-w06` 并进入新目录，或使用手写工程的独立副本。先做完整验证，再单独检查命令行实验。后面的五次脚本调用不计入自动测试总数。
 
 ```powershell
 if (Test-Path -LiteralPath package-lock.json) {
@@ -576,12 +862,13 @@ node tests/event-loop.mjs
 node tests/event-loop.mjs --busy
 node tests/reports.mjs --latest
 node tests/plan.mjs
+node tests/sales.mjs
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-累计预期 59 项通过。若要复测第五周的独立 PostgreSQL 或 MCP，请按[第五周](../week-05/README.md#d32)安装相应子目录依赖。根项目安装不会自动启动这些进程。
+累计预期 67 项通过。若要复测第五周的独立 PostgreSQL 或 MCP，请按[第五周](../week-05/README.md#d32)安装相应子目录依赖。根项目安装不会自动启动这些进程。
 
 **第 4 小时**　复盘进入下一轮的实际障碍。用“问题怎么复现、哪一步最先失败、改了什么、哪些条件仍未验证”整理一条面试回答。用测量替代“应该更快”，保留后半天机动。
 

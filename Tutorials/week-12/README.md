@@ -2,6 +2,8 @@
 
 **3 月 19～25 日 · D78～84**　[日历](../../ai-learning-roadmap-2027.md#week12) · [第十一周](../week-11/README.md) · [完整对照包](./week-12.zip) · [D81 验收](#d81) · [13 周目录](../README.md)
 
+**本周交付练习**　[D80 · 交接与回退](#fde)　给两位验收人分别写出成功条件和停止条件。用当天复盘时段的 15～20 分钟，记录在工程外。
+
 把自己放在接手人的位置。只拿到一份源码、一页说明，面试前还有十五分钟。先找到能独立打开的展示材料，再判断源码是不是确实能跑。两者分开验收。
 
 | 日期 | 今天的实验 | 收工条件 |
@@ -62,6 +64,7 @@
 | 需求 | 执行命令 | 反例 |
 |---|---|---|
 | SSE 或其他流式界面 | `node --test tests/timeline.test.mjs` | 中文跨块、缺号或半行截断。项目使用 NDJSON，要说明协议差异 |
+| 零售数据 | `node --test tests/sales.test.mjs` | 追问前撤销权限，旧报表能否继续当本次结果？ |
 | 工具与检索 | `node --test tests/manual.test.mjs` | 引用了旧版本，如何阻止回填错误答案 |
 | Node 与业务一致性 | `node --test tests/workflow.test.mjs` | 审批后丢响应，重试能否查回同一单 |
 | 评测与排障 | `node --test tests/compare.test.mjs` | 一版超时如何处理共同分母 |
@@ -85,19 +88,22 @@
 #### 写入 `HANDOFF.md`
 
 ~~~markdown
-# 告警复核练习 · 交接单
+# 企业 Agent 练习 · 交接单
 
-**用途**　复现两个虚构站点的手册检索、双人审批、只读时间线与评测。练习库每次新建。没有连接真实设备、生产账号或付费模型。
+**用途**　复现两个虚构站点的手册检索、双人审批、只读时间线与评测，另复核虚构零售报表。练习库每次新建。没有连接真实设备、生产账号或付费模型。
 
 **入口**　在解压后的根目录用 Node 24 和 PowerShell 执行 `npm ci`，再执行 `node tests/restore.mjs`。安装需要网络或完整缓存。已有离线副本时直接打开同目录的 brief.html，不能在展示副本里运行源码命令。
 
 | 要核对的事 | 入口和预期 |
 |---|---|
+| 销售 | node tests/sales.mjs 复算 sales.md。华东 -400、华南 +100、全店 -300 元。只能描述变化 |
 | 审批 | tests/snapshot.mjs 重新计算 A 站 WO-701、B 站无工单 |
 | 回放 | npm run dev -- --port 3107，访问 http://127.0.0.1:3107/timeline |
 | 回归 | node --test tests/*.test.mjs，答题模式关闭 |
 | 评测 | tests/brief.mjs 只用开发集。两版各通过 19/20，Q03 退步，Q11 改善 |
 | 故障 | tests/interview.test.mjs 的 D68 覆盖服务超时、越权及等待时已建单 |
+
+**试用决策（演练）**　值班主管核对重复确认，业务分析员核对月份与租户。任一越权、重复建单或对账不符即暂停演示，回到人工查单或原报表。研发按失败用例定位，复测后交对应负责人核验。真实账号和业务收益尚未验证。
 
 **恢复**　停止本地服务，另解压一份同周源码，按入口重跑。保存原失败记录，核对样本与依赖锁文件。不要用重写快照来消除不一致。
 
@@ -109,6 +115,14 @@
 请自己扮演接手人，按说明走一次。假设你只能拿到演示文件夹，看见 `brief.html` 应能直接打开。假设你拿到了工程根目录，应该先确认 `package.json`、`package-lock.json` 和 `tests` 都在。如果接手人需要猜执行位置，就在交接单上补一行。
 
 **边界问题**　如果快照测试通过，能否证明生产账号撤权后所有标签页都已清空？不能。打开[第七周的撤权实验](../week-07/README.md#d46)，找出流结束后需要再次验权的情况，把它作为交接风险保留。
+
+<a id="fde"></a>
+
+### FDE 交付练习 · 交接与回退
+
+把交接单交给两位模拟用户。值班主管只核对重试后有没有多一张工单。零售分析员只核对月份、授权和总额。请各自说出发现异常后如何暂停、原流程在哪里、复测结果交给谁。
+
+**过关**　请接手人仅凭交接单找到两份结果。D81 再从源码复算。若输出有误，先保留失败记录并退回旧流程，不要用历史报告代替本次复算。
 
 <a id="d81"></a>
 
@@ -140,28 +154,33 @@ function run(...args) {
 const tests = (await readdir(join(root, 'tests'))).filter(f => f.endsWith('.test.mjs')).sort()
 const required = [
   'agent', 'answer', 'budget', 'compare', 'deadline', 'interview', 'jobs',
-  'lookup', 'manual', 'provider', 'terms', 'timeline', 'workflow',
+  'lookup', 'manual', 'provider', 'sales', 'terms', 'timeline', 'workflow',
 ]
 for (const name of required)
   assert.ok(tests.includes(name + '.test.mjs'), 'MISSING_TEST: ' + name)
 run('--test', ...tests.map(f => 'tests/' + f))
 run('tests/snapshot.mjs')
 run('tests/brief.mjs')
+run('tests/sales.mjs')
 const reports = join(root, 'reports')
+const sales = await readFile(join(reports, 'sales.md'), 'utf8')
+for (const item of ['华东 | 1200 | 950 | 800 | -400', '华南 | 600 | 650 | 700 | 100',
+  '文具 | 900 | 650 | 500 | -400', '全店变化 -300 元']) assert.ok(sales.includes(item))
 const html = await readFile(join(reports, 'brief.html'), 'utf8')
 for (const word of ['WO-701', '已驳回，未建单', 'Q03', 'Q11', '19/20']) assert.ok(html.includes(word))
 await mkdir(reports, { recursive: true })
 const folder = await mkdtemp(join(reports, 'handoff-'))
 await copyFile(join(reports, 'brief.html'), join(folder, 'brief.html'))
+await writeFile(join(folder, 'sales.md'), sales)
 await copyFile(join(root, 'HANDOFF.md'), join(folder, 'HANDOFF.md'))
 const receipt = [
   '本地复现记录 · ' + new Date().toISOString(),
   'Node ' + process.version + ' · 脚本模型 · 参考实现',
   '通过的测试文件数 ' + tests.length + '，用例数量见本次终端输出。',
-  '快照和开发集已复算。浏览器、生产环境及外部模型未由此命令验证。',
+  '审批快照、销售报表和开发集已复算。浏览器、生产环境及外部模型未由此命令验证。',
 ]
 await writeFile(join(folder, 'CHECK.txt'), receipt.join('\n') + '\n')
-assert.deepEqual((await readdir(folder)).sort(), ['CHECK.txt', 'HANDOFF.md', 'brief.html'])
+assert.deepEqual((await readdir(folder)).sort(), ['CHECK.txt', 'HANDOFF.md', 'brief.html', 'sales.md'])
 console.log('RESTORE PASS', folder)
 ~~~
 
@@ -194,16 +213,17 @@ node tests/restore.mjs
 if ($LASTEXITCODE -ne 0) { throw '从终端首个失败用例开始排查' }
 ```
 
-脚本用当前 Node 的绝对路径执行各步骤，在子进程里关闭答题模式和在线模型配置。先确认前十一周的 13 个必需测试文件都存在，缺一个就以 MISSING_TEST 停止。随后跑全部匹配的测试文件，再验证审批样本并重新评测，最后从指定文件创建新目录。输出 `RESTORE PASS` 才能使用这一次的结果。它不会把整棵工程打包。
+脚本用当前 Node 的绝对路径执行各步骤，在子进程里关闭答题模式和在线模型配置。先确认前十一周的 14 个必需测试文件都存在，缺一个就以 MISSING_TEST 停止。随后跑全部匹配的测试文件，再验证审批样本并重新评测，最后从指定文件创建新目录。输出 `RESTORE PASS` 才能使用这一次的结果。它不会把整棵工程打包。
 
-拿下面四项和**同一次运行**的输出对照。即使末行出现 `RESTORE PASS`，也要检查有没有少跑或跳过用例。
+拿下面五项和**同一次运行**的输出对照。即使末行出现 `RESTORE PASS`，也要检查有没有少跑或跳过用例。
 
 | 检查哪一步 | 课程完成版的预期 | 不一致时先做什么 |
 |---|---|---|
-| 根测试 | `tests 88`、`pass 88`，失败、取消、跳过、待办均为 0 | 对照 13 个必需测试文件。文件还在也可能少了单条用例 |
+| 根测试 | `tests 96`、`pass 96`，失败、取消、跳过、待办均为 0 | 对照 14 个必需测试文件。文件还在也可能少了单条用例 |
 | 审批 | `verified WO-701 null` | 单跑 `node tests/snapshot.mjs`，保留原快照 |
 | 开发集 | `total: 20`、`a: 19`、`b: 19` | 单跑 `node tests/week8.mjs`，按题号查差异 |
-| 展示副本 | 末行 `RESTORE PASS` 给出的 `reports/handoff-随机后缀` 目录里只有 `HANDOFF.md`、`CHECK.txt` 和 `brief.html` | 按本次输出的绝对路径打开，避免看错旧目录 |
+| 零售 | `全店变化 -300 元`，华东文具 -400，华南 +100 | 单跑 `node tests/sales.mjs`，先检查租户、月份和支付状态 |
+| 展示副本 | 末行 `RESTORE PASS` 给出的 `reports/handoff-随机后缀` 目录里只有 `HANDOFF.md`、`CHECK.txt`、`brief.html` 和 `sales.md` | 按本次输出的绝对路径打开，避免看错旧目录 |
 
 `CHECK.txt` 里记录的是测试文件数，终端里的 `tests` 才是用例数。展示副本不能用于重新构建，另保留完整源码和锁文件。
 
@@ -249,7 +269,7 @@ npm run build
 | 验收 | 两标签同站、另一页撤权、回到第一页。补测离线和正常会话两种情况 |
 | 退出与回退 | 核对失败保持隐藏，提供重试或重新进入。由前端和权限服务负责人共同验收 |
 
-有实际去向就把示例替换为团队允许你接手的问题。尚无合适结果时，把卡片用于简历和岗位匹配复查。给熟悉工业软件的同行准备一句具体请教，例如“这个岗位最近一个迭代，前端会参与工具接口设计和评测吗？”自己选择合适联系人，避免附带任何内部资料。
+有实际去向就把示例替换为团队允许你接手的问题。尚无合适结果时，把卡片用于简历和岗位匹配复查。给熟悉企业应用交付的同行准备一句具体请教，例如“这个岗位最近一个迭代，前端会参与工具接口设计和评测吗？”自己选择合适联系人，避免附带任何内部资料。
 
 <a id="d83"></a>
 
@@ -261,7 +281,7 @@ npm run build
 
 做一次反向查找。`restore.mjs` 只保留展示副本，里面没有逐题轨迹。回到本轮源码目录，按[第八周 D53](../week-08/README.md#d53) 的命令重新运行离线开发集。用输出的目录找到 `summary.md` 和 `traces.jsonl`，在 `tests/dev.mjs` 找出 Q03 的输入。跟踪 B 版的 `searchManual` 和 `decision` 两步，对照 `server/agent/manual.ts` 的 `retrieve` 和 `server/eval/decision.ts` 的 `simulate`，解释为什么查到了正确的段落却选择转人工。把这次复跑的目录和原展示版本一起记下。
 
-**第 1 小时**　源码保留版本号、锁文件和自己的变更。演示保留已核对的三个文件和脱敏录像。个人笔记、真实招聘资料、面试复盘留在私人目录。检查展示目录的每个文件，确认没有私密内容后再考虑分享。
+**第 1 小时**　源码保留版本号、锁文件和自己的变更。演示保留已核对的四个文件和脱敏录像。个人笔记、真实招聘资料、面试复盘留在私人目录。检查展示目录的每个文件，确认没有私密内容后再考虑分享。
 
 **第 2 小时**　挑一条失败复盘，按“输入、原预期、实际、最先出错的阶段、修复、未覆盖情况”六列写完。例如旧请求的 finally 提前关闭了新请求的加载状态，对照[第十周 D67](../week-10/README.md#d67) 重跑。
 
